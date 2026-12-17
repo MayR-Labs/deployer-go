@@ -6,8 +6,9 @@ on:
     paths: [ 'action.yml', '.github/workflows/action-test.yml' ]
   pull_request:
     paths: [ 'action.yml', '.github/workflows/action-test.yml' ]
-  release:
-    types: [ published ]
+  # Called by release.yml once a release is published (a release made with
+  # GITHUB_TOKEN doesn't trigger "release" workflows on its own)
+  workflow_call:
   workflow_dispatch:
 
 permissions:

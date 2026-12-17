@@ -24,7 +24,10 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.26' # latest 1.26.x patch; go.mod's 1.26.0 has known stdlib vulnerabilities
+          go-version: '1.26'
+          # Always fetch the newest 1.26.x patch: the runner's cached Go (and
+          # go.mod's 1.26.0) can lag behind standard-library security fixes
+          check-latest: true
 
       - name: Cache Go modules
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -69,7 +72,10 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.26' # latest 1.26.x patch; go.mod's 1.26.0 has known stdlib vulnerabilities
+          go-version: '1.26'
+          # Always fetch the newest 1.26.x patch: the runner's cached Go (and
+          # go.mod's 1.26.0) can lag behind standard-library security fixes
+          check-latest: true
 
       - name: Build binary
         env:
@@ -104,7 +110,10 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.26' # latest 1.26.x patch; go.mod's 1.26.0 has known stdlib vulnerabilities
+          go-version: '1.26'
+          # Always fetch the newest 1.26.x patch: the runner's cached Go (and
+          # go.mod's 1.26.0) can lag behind standard-library security fixes
+          check-latest: true
 
       # golangci-lint v1 can't target the Go version in go.mod; gofmt + vet
       # cover the basics without another third-party action to pin.
@@ -130,7 +139,10 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.26' # latest 1.26.x patch; go.mod's 1.26.0 has known stdlib vulnerabilities
+          go-version: '1.26'
+          # Always fetch the newest 1.26.x patch: the runner's cached Go (and
+          # go.mod's 1.26.0) can lag behind standard-library security fixes
+          check-latest: true
 
       - name: Run govulncheck
         run: |

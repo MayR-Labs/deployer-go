@@ -210,7 +210,8 @@ runs:
           echo "::error::Unknown command '$D_COMMAND' (expected deploy or install)"; exit 1
         fi
         if [ -z "${DEPLOYER_TOKEN:-}" ] && [ -z "${NETLIFY_AUTH_TOKEN:-}" ]; then
-          echo "::error::The 'auth-token' input is required to deploy. Pass it from a secret: auth-token: \${{ secrets.NETLIFY_AUTH_TOKEN }}"
+          # (No expression syntax in this file's strings: GitHub would evaluate it.)
+          echo "::error::The 'auth-token' input is required to deploy. Pass it from a repository secret such as NETLIFY_AUTH_TOKEN."
           exit 1
         fi
         [ -n "${DEPLOYER_TOKEN:-}" ] && echo "::add-mask::${DEPLOYER_TOKEN}"
