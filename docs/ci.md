@@ -39,7 +39,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Deploy
         id: deploy
-        uses: MayR-Labs/deployer-go@v0.1.0
+        uses: MayR-Labs/deployer-go@v0.2.0
         with:
           auth-token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           configuration: production
@@ -67,11 +67,11 @@ with the URL, permalink, log and commit is added too.
 ### Several configurations
 
 ```yaml
-      - uses: MayR-Labs/deployer-go@v0.1.0
+      - uses: MayR-Labs/deployer-go@v0.2.0
         with:
           auth-token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           configuration: production
-      - uses: MayR-Labs/deployer-go@v0.1.0
+      - uses: MayR-Labs/deployer-go@v0.2.0
         with:
           auth-token: ${{ secrets.NETLIFY_STAGING_TOKEN }}
           configuration: staging
@@ -101,7 +101,7 @@ deployer deploy production
 The action and the command are the same; only the secret changes:
 
 ```yaml
-      - uses: MayR-Labs/deployer-go@v0.1.0
+      - uses: MayR-Labs/deployer-go@v0.2.0
         with:
           auth-token: ${{ secrets.VERCEL_TOKEN }}         # or secrets.CLOUDFLARE_API_TOKEN
           configuration: production
