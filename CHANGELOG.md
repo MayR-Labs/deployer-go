@@ -9,6 +9,9 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - `deployer init` / `deployer add`: guided setup of Netlify deploy configurations.
+  Offers to install netlify-cli as a dev dependency (with the project's package
+  manager) or globally, and at the end to commit or stage the files it created or
+  changed (only those files).
   Verifies the token and shows its owner, lists your teams, suggests site names
   (`{team}-{project}`, `{owner}-{project}`, `{owner}-{repo}`, `{project}`, with a
   suffix for non-production configurations), creates the site or links an existing
@@ -19,6 +22,8 @@ All notable changes to this project are documented here. The format follows
   Production from the production branch, previews elsewhere (`pr-<n>` aliases in
   pull requests), `--prod`, `--preview`, `--alias`, `--message`, `--yes`, `--json`,
   `-P/--prompt-for-token`, and extra `netlify deploy` arguments after `--`.
+  Locally it offers to commit uncommitted changes first and asks for the deploy
+  message (default: the last commit subject).
 - CI mode: never prompts when `CI=true`, reads `NETLIFY_AUTH_TOKEN`, and on GitHub
   Actions writes step outputs and a job summary.
 - Encrypted token store in the user data directory (Argon2id + XChaCha20-Poly1305),
@@ -27,3 +32,6 @@ All notable changes to this project are documented here. The format follows
 - Terminal-bound unlock cache (`deployer unlock|lock|status`), keyed by tty and
   session ID so a new terminal that reuses a tty device is not unlocked.
 - `deployer list`, `whoami`, `default`, `remove`.
+- GitHub Action (`uses: MayR-Labs/deployer-go@v0.1.0`): installs the release
+  binary for the runner (checksum and build provenance verified) and deploys, with
+  the deploy URLs as step outputs. `DEPLOYER_TOKEN` supplies a token for any platform.

@@ -31,12 +31,13 @@ deployer deploy    # build and deploy (production on main, previews elsewhere)
 
 ## ✨ Why Deployer?
 
-- **🧭 Guided setup**: checks your token and shows who owns it, suggests site names (`{team}-{project}`, `{owner}-{project}`, `{owner}-{repo}`, `{project}`, with `-staging`-style suffixes), and creates the site or links one you already have.
+- **🧭 Guided setup**: installs netlify-cli (as a dev dependency or globally, your choice), checks your token and shows who owns it, suggests site names (`{team}-{project}`, `{owner}-{project}`, `{owner}-{repo}`, `{project}`, with `-staging`-style suffixes), creates the site or links one you already have, writes `netlify.toml`, and offers to commit the setup files.
 - **🔗 Links existing sites**: suggested names that already exist in your teams are found and offered, so moving a repo off the old GitHub action doesn't create a duplicate site.
 - **🔒 Tokens never touch the project**: they're encrypted (Argon2id + XChaCha20-Poly1305) in your user data directory, behind one password with a hint. A token is saved once and reused by as many configurations as you like.
 - **⏱️ Unlock once per terminal**: the password is cached for 15 minutes, only in the terminal you typed it in.
 - **🤖 Same command in CI**: set `NETLIFY_AUTH_TOKEN` and run `deployer deploy`. Pull requests get `pr-<n>` preview aliases, and GitHub step outputs and a job summary are written.
 - **📦 Your netlify-cli, your build**: deploys run the project's own `node_modules/.bin/netlify`, so `netlify.toml`, build plugins and the Next.js runtime behave exactly as on Netlify.
+- **📝 Clean deploys**: before a local deploy it offers to commit uncommitted changes, then asks for a deploy message (defaulting to the last commit's).
 - **🧩 Several targets per project**: `production`, `staging`, `preview-eu`… each with its own site, token and production branch.
 - **🚀 Single binary**: pure Go, for macOS, Linux and Windows.
 
@@ -59,25 +60,24 @@ deployer deploy    # build and deploy (production on main, previews elsewhere)
 ## 🚀 Quick Start
 
 ```bash
-# 1. In your project (add netlify-cli to it if it isn't there yet)
 cd squish-nextjs
-pnpm add -D netlify-cli
-
-# 2. Set up the first configuration
 deployer init
+#   Platform: Netlify
+#   netlify-cli isn't installed yet › 1) Add it to this project's dev dependencies (pnpm add -D netlify-cli)
 #   Configuration name [production]:
 #   🔑 Netlify auth token:            (create one at app.netlify.com → User settings → Applications)
-#   ✅ Token belongs to Ada Lovelace <ada@mayrlabs.com>
+#   ✅ Token belongs to Ada Lovelace <ada@mlabs.ng>
 #   🔎 Found an existing site named mayrlabs-squish (team MayR Labs)
 #   Netlify site › 2) Link an existing site
-#   ...
+#   No netlify.toml found. Create one? (Y/n)
 #   🔑 New password / 💡 Password hint     (first time only: protects your token store)
+#   Add them to git? › 1) Commit them now (deployer.json, netlify.toml, package.json, pnpm-lock.yaml, .gitignore)
 
-# 3. Commit deployer.json (and netlify.toml if it was created)
-git add deployer.json netlify.toml && git commit -m "Set up deployer"
+deployer deploy
+#   ⚠️  You have 2 uncommitted change(s) › 1) Commit all changes, then deploy
+#   Deploy message [Add dark mode]:
+#   🚀 Production deploy … Deploy to production at https://mayrlabs-squish.netlify.app? (y/N)
 
-# 4. Deploy
-deployer deploy             # production from main (asks first), preview elsewhere
 deployer deploy --preview   # always a preview
 ```
 
@@ -137,9 +137,9 @@ deployer deploy [configuration] [flags] [-- extra netlify deploy args]
 | `always` | every deploy goes to production |
 | `never` | previews only |
 
-Local production deploys ask before going ahead (skip with `--yes`). Previews get an alias: `--alias`, else `pr-<number>` in a pull request, else the branch name (`<alias>--<site>.netlify.app`).
+Before a local deploy, deployer offers to commit uncommitted changes (netlify-cli deploys the working directory, so they'd be included otherwise), asks for the deploy message (default: the last commit subject), and asks before a production deploy. `--yes` skips all three questions; `-m` sets the message. In CI none of this is asked. Previews get an alias: `--alias`, else `pr-<number>` in a pull request, else the branch name (`<alias>--<site>.netlify.app`).
 
-**How**: deployer runs `netlify deploy --site <id> --json [--prod|--alias …] [--build] …` with the project's own netlify-cli (found in `node_modules/.bin`, walking up to the repo root for monorepos; a global one is used with a warning). The deploy message defaults to the PR title or the last commit subject.
+**How**: deployer runs `netlify deploy --site <id> --json [--prod|--alias …] [--build] …` with the project's own netlify-cli (found in `node_modules/.bin`, walking up to the repo root for monorepos; a global one is used with a warning). In CI the deploy message defaults to the PR title or the last commit subject.
 
 ```bash
 deployer deploy staging --preview --alias demo -m "Client demo"
@@ -172,7 +172,9 @@ deployer unlock / deployer lock      # cache or forget the unlock for this termi
 
 ## 🤖 CI
 
-Add `NETLIFY_AUTH_TOKEN` as a repository secret and run deployer. A drop-in replacement for the `ym-actions/netlify-deploy` workflow:
+### GitHub Action (recommended for GitHub)
+
+Add `NETLIFY_AUTH_TOKEN` as a repository secret and use the Deployer action in the job that installs your dependencies. It downloads the right binary for the runner (Linux/macOS/Windows, x64/ARM64), verifies its SHA-256 checksum and build provenance, adds `deployer` to `PATH`, and deploys:
 
 ```yaml
 name: Deploy
@@ -196,13 +198,42 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: curl -sSL https://raw.githubusercontent.com/MayR-Labs/deployer-go/main/install.sh | INSTALL_DIR="$HOME/.local/bin" bash
-      - run: deployer deploy production
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+
+      - name: Deploy
+        id: deploy
+        uses: MayR-Labs/deployer-go@v0.1.0
+        with:
+          auth-token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          configuration: production
+
+      - run: echo "Deployed to ${{ steps.deploy.outputs.url }}"
 ```
 
-With `CI=true` deployer never prompts. On GitHub Actions it writes the step outputs `url`, `deploy-url`, `permalink`, `deploy-id`, `logs-url`, `site-id`, `site-name` and `production`, plus a job summary. See [docs/ci.md](docs/ci.md).
+| Input | Default | Description |
+|---|---|---|
+| `auth-token` | — | Platform token (from a secret). Required unless `command: install`. |
+| `configuration` | default | Configuration name or ID from `deployer.json`. |
+| `production` | `auto` | `auto` (production branch → production, else preview; PRs always preview), `true` or `false`. |
+| `alias` | `pr-<n>` / branch | Preview alias. |
+| `message` | PR title / last commit | Deploy message. |
+| `working-directory` | `.` | Where `deployer.json` is. |
+| `args` | — | Extra `deployer deploy` arguments (`-- …` passes them to `netlify deploy`). |
+| `command` | `deploy` | `deploy`, or `install` to only put `deployer` on `PATH`. |
+| `version` | pinned tag | Deployer release to install, e.g. `v0.1.0` or `latest`. |
+| `verify-provenance` | `true` | Check the binary's GitHub build attestation (needs `gh`, present on GitHub runners). |
+
+Outputs: `url`, `deploy-url`, `permalink`, `deploy-id`, `logs-url`, `site-id`, `site-name`, `production`, `version`, `path`. A job summary is added too.
+
+### Other CI systems
+
+Install the binary and run `deployer deploy` with the token in `NETLIFY_AUTH_TOKEN` (or `DEPLOYER_TOKEN`). With `CI=true` deployer never prompts.
+
+```bash
+curl -sSL https://raw.githubusercontent.com/MayR-Labs/deployer-go/main/install.sh | INSTALL_DIR="$HOME/.local/bin" bash
+deployer deploy production
+```
+
+See [docs/ci.md](docs/ci.md).
 
 ---
 
@@ -247,4 +278,4 @@ gofmt -l . && go vet ./...
 
 ---
 
-MIT © [MayR Labs](https://mayrlabs.com)
+MIT © [MayR Labs](https://mlabs.ng)

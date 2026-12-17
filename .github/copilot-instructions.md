@@ -35,6 +35,7 @@ deployer-go/
 │   ├── paths/           # data dir, socket path
 │   ├── ulid/            # ULID generation
 │   └── utils/           # prompts, colors, atomic writes
+├── action.yml           # GitHub Action: install the release binary, then deploy
 └── main.go
 ```
 

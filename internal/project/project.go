@@ -5,6 +5,7 @@ package project
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,7 @@ type Info struct {
 	RepoName       string
 	Framework      string // "nextjs" or ""
 	PackageManager string // npm | pnpm | yarn | bun
+	HasPackageJSON bool
 }
 
 // ProjectName is the best guess at the project's name
@@ -54,6 +56,7 @@ type packageJSON struct {
 func Inspect(dir string) Info {
 	info := Info{Dir: dir, FolderName: filepath.Base(dir), PackageManager: "npm"}
 	if data, err := os.ReadFile(filepath.Join(dir, "package.json")); err == nil {
+		info.HasPackageJSON = true
 		var pkg packageJSON
 		if json.Unmarshal(data, &pkg) == nil {
 			info.PackageScope, info.PackageName = splitScope(pkg.Name)
@@ -128,18 +131,46 @@ func DefaultBranch(dir string) string {
 	return "main"
 }
 
-// InstallCommand is how to add a dev dependency with this package manager
-func InstallCommand(pm, pkg string) string {
+// InstallDevArgs is the command that adds pkg as a dev dependency
+func InstallDevArgs(pm, pkg string) []string {
 	switch pm {
 	case "pnpm":
-		return "pnpm add -D " + pkg
+		return []string{"pnpm", "add", "-D", pkg}
 	case "yarn":
-		return "yarn add -D " + pkg
+		return []string{"yarn", "add", "-D", pkg}
 	case "bun":
-		return "bun add -d " + pkg
+		return []string{"bun", "add", "-d", pkg}
 	default:
-		return "npm install --save-dev " + pkg
+		return []string{"npm", "install", "--save-dev", pkg}
 	}
+}
+
+// InstallGlobalArgs is the command that installs pkg globally. npm is used
+// whatever the project's package manager: it needs no extra setup (pnpm and
+// yarn global installs do).
+func InstallGlobalArgs(pkg string) []string {
+	return []string{"npm", "install", "--global", pkg}
+}
+
+// InstallCommand is InstallDevArgs as a command line, for messages
+func InstallCommand(pm, pkg string) string {
+	return strings.Join(InstallDevArgs(pm, pkg), " ")
+}
+
+// Run runs argv in dir attached to the terminal (output on stderr)
+func Run(dir string, argv []string) error {
+	if _, err := exec.LookPath(argv[0]); err != nil {
+		return fmt.Errorf("%s isn't installed or isn't on PATH", argv[0])
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = dir
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stderr
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s failed: %w", strings.Join(argv, " "), err)
+	}
+	return nil
 }
 
 // RunCommand is how to run a package.json script with this package manager

@@ -12,11 +12,17 @@ Status output goes to stderr; stdout carries only `--json` results.
 Creates `deployer.json` in the current directory with a first configuration.
 Fails if one already exists (use `add`).
 
-Steps: platform (Netlify) → configuration name (default `production`) and
+Steps: platform (Netlify) → netlify-cli: if it isn't one of the project's
+dependencies, choose to add it as a dev dependency (with the project's package
+manager), install it globally (`npm install --global netlify-cli`), keep an
+existing global one, or skip → configuration name (default `production`) and
 description → token (saved or new; a new one is verified and its owner shown) →
 create or link a site → build settings (let netlify-cli build, publish directory,
 production branch) → `netlify.toml` if missing → save the token (creating the token
-store with a password and hint the first time).
+store with a password and hint the first time) → in a git repository, commit,
+stage or leave the files setup created or changed (`deployer.json`,
+`netlify.toml`, `.gitignore`, `package.json` and the lockfile). Committing
+includes only those files, whatever else is staged.
 
 ### `deployer add` (alias `configure`)
 
@@ -45,10 +51,15 @@ platform is not deleted.
 | `--prod` | deploy to production |
 | `--preview` | make a preview deploy |
 | `--alias <name>` | preview alias (default `pr-<n>` in a PR, else the branch) |
-| `-m, --message <text>` | deploy message (default PR title or last commit subject) |
+| `-m, --message <text>` | deploy message (default: asks, suggesting the last commit subject; PR title in CI) |
 | `-P, --prompt-for-token` | type a token now; not saved |
-| `-y, --yes` | don't ask before a local production deploy |
+| `-y, --yes` | ask nothing: deploy as is (uncommitted changes included) with the default message |
 | `--json` | print the result as JSON on stdout |
+
+Locally, in a git repository, deploy first lists uncommitted changes and offers
+to commit them all (asking for a commit message), deploy without committing, or
+cancel. It then asks for the deploy message. Neither question is asked in CI or
+with `--yes`.
 
 ### `deployer whoami [configuration]`
 
@@ -86,6 +97,7 @@ Tokens are named by label or ID.
 | Variable | Meaning |
 | :-- | :-- |
 | `NETLIFY_AUTH_TOKEN` | token to deploy with (takes priority over saved tokens) |
+| `DEPLOYER_TOKEN` | token for any platform (used by the GitHub Action; the platform's own variable wins) |
 | `CI` | `true` turns prompts off |
 | `DEPLOYER_HOME` | token store directory |
 | `DEPLOYER_PASSWORD` | store password for scripts (prefer `NETLIFY_AUTH_TOKEN` in CI) |

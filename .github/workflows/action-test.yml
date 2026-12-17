@@ -1,0 +1,140 @@
+name: Test Action
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'action.yml', '.github/workflows/action-test.yml' ]
+  pull_request:
+    paths: [ 'action.yml', '.github/workflows/action-test.yml' ]
+  release:
+    types: [ published ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest ]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install with action
+        id: d
+        uses: ./
+        with:
+          command: install
+
+      - name: Verify
+        shell: bash
+        run: |
+          echo "Installed ${{ steps.d.outputs.version }} at ${{ steps.d.outputs.path }}"
+          deployer --version
+          deployer --help > /dev/null
+
+  deploy:
+    name: Deploy (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest ]
+    env:
+      # A fake Netlify API and netlify-cli: the action runs end to end without
+      # touching a real site
+      DEPLOYER_NETLIFY_API_URL: http://127.0.0.1:18765/api/v1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Create fixture
+        shell: bash
+        run: |
+          mkdir -p fixture/node_modules/.bin
+          cd fixture
+          echo '{"name":"fixture","dependencies":{"next":"15.0.0"}}' > package.json
+          cat > deployer.json <<'JSON'
+          {
+            "version": 1,
+            "default": "01JF0000000000000000000000",
+            "configurations": {
+              "01JF0000000000000000000000": {
+                "name": "production",
+                "platform": "netlify",
+                "netlify": {
+                  "site": { "id": "s1", "name": "fixture-site" },
+                  "build": { "netlifyBuild": true, "publishDir": ".next" },
+                  "deploy": { "production": "auto", "productionBranch": "main" }
+                }
+              }
+            }
+          }
+          JSON
+          cat > node_modules/.bin/netlify <<'SH'
+          #!/bin/sh
+          if [ "$1" = "deploy" ] && [ "$2" = "--help" ]; then echo "--no-build"; exit 0; fi
+          [ "$NETLIFY_AUTH_TOKEN" = "good" ] || { echo "bad token" >&2; exit 1; }
+          echo "netlify $*" >&2
+          echo '{"site_id":"s1","site_name":"fixture-site","deploy_id":"d1","deploy_url":"https://d1--fixture-site.netlify.app","url":"https://fixture-site.netlify.app","logs":"https://app.netlify.com/x"}'
+          SH
+          chmod +x node_modules/.bin/netlify
+          cat > ../fakeapi.py <<'PY'
+          import json
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          SITE = {"id": "s1", "name": "fixture-site", "ssl_url": "https://fixture-site.netlify.app", "account_slug": "team"}
+          class H(BaseHTTPRequestHandler):
+              def log_message(self, *a): pass
+              def do_GET(self):
+                  if self.headers.get("Authorization") != "Bearer good":
+                      code, body = 401, {"message": "Unauthorized"}
+                  elif self.path.startswith("/api/v1/sites/s1"):
+                      code, body = 200, SITE
+                  elif self.path.startswith("/api/v1/user"):
+                      code, body = 200, {"id": "u1", "full_name": "CI", "email": "ci@example.com"}
+                  else:
+                      code, body = 404, {"message": "Not Found"}
+                  data = json.dumps(body).encode()
+                  self.send_response(code); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(data)
+          HTTPServer(("127.0.0.1", 18765), H).serve_forever()
+          PY
+          python3 ../fakeapi.py > /dev/null 2>&1 &
+          sleep 1
+
+      - name: Deploy with action
+        id: d
+        uses: ./
+        with:
+          auth-token: good
+          working-directory: fixture
+          message: Action test
+
+      - name: Verify
+        shell: bash
+        run: |
+          echo "url=${{ steps.d.outputs.url }} production=${{ steps.d.outputs.production }}"
+          test "${{ steps.d.outputs.site-name }}" = "fixture-site"
+          test "${{ steps.d.outputs.deploy-id }}" = "d1"
+          test -n "${{ steps.d.outputs.url }}"
+
+      - name: Wrong token fails
+        id: wrong
+        continue-on-error: true
+        uses: ./
+        with:
+          auth-token: not-the-token
+          working-directory: fixture
+
+      - name: Assert wrong token failed
+        if: steps.wrong.outcome != 'failure'
+        shell: bash
+        run: |
+          echo "::error::Deploying with a wrong token should fail"
+          exit 1

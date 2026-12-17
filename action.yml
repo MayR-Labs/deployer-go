@@ -1,0 +1,231 @@
+name: 'Deployer'
+description: 'Install Deployer and deploy a configuration from deployer.json (Netlify), with preview aliases for pull requests'
+author: 'MayR Labs'
+branding:
+  icon: 'upload-cloud'
+  color: 'blue'
+
+inputs:
+  auth-token:
+    description: 'Platform auth token (e.g. a Netlify personal access token). Pass it from a secret, e.g. secrets.NETLIFY_AUTH_TOKEN. Required unless command is "install".'
+    required: false
+  configuration:
+    description: 'Configuration to deploy, by name or ID. Defaults to the default configuration in deployer.json (or the only one).'
+    required: false
+    default: ''
+  command:
+    description: 'What to run after installing: "deploy" (default) or "install" (install only, run nothing).'
+    required: false
+    default: 'deploy'
+  production:
+    description: '"auto" (default: production when deploying the configuration''s production branch, a preview otherwise; pull requests always preview), "true" or "false".'
+    required: false
+    default: 'auto'
+  alias:
+    description: 'Alias for preview deploys. Defaults to pr-<number> in pull requests, else the branch name.'
+    required: false
+    default: ''
+  message:
+    description: 'Deploy message. Defaults to the pull request title or the last commit subject.'
+    required: false
+    default: ''
+  working-directory:
+    description: 'Directory to run Deployer in (where deployer.json is, or below it).'
+    required: false
+    default: '.'
+  args:
+    description: 'Extra arguments appended to `deployer deploy` (use "-- <args>" to pass arguments to netlify deploy).'
+    required: false
+    default: ''
+  version:
+    description: 'Deployer release to install, e.g. "v0.1.0" or "latest". Defaults to the tag the action is pinned to (uses: ...@v0.1.0), otherwise latest.'
+    required: false
+    default: ''
+  verify-provenance:
+    description: 'Verify the binary was built by the Deployer release workflow (GitHub artifact attestation, needs the gh CLI).'
+    required: false
+    default: 'true'
+  github-token:
+    description: 'Token used by gh to fetch attestations.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: 'The Deployer version that was installed.'
+    value: ${{ steps.install.outputs.version }}
+  path:
+    description: 'Absolute path to the installed deployer binary.'
+    value: ${{ steps.install.outputs.path }}
+  url:
+    description: 'Production URL for production deploys, the preview URL otherwise.'
+    value: ${{ steps.deploy.outputs.url }}
+  deploy-url:
+    description: 'URL of this deploy as reported by the platform.'
+    value: ${{ steps.deploy.outputs.deploy-url }}
+  permalink:
+    description: 'Immutable URL unique to this deploy.'
+    value: ${{ steps.deploy.outputs.permalink }}
+  deploy-id:
+    description: 'Deploy ID.'
+    value: ${{ steps.deploy.outputs.deploy-id }}
+  logs-url:
+    description: 'Link to the deploy log.'
+    value: ${{ steps.deploy.outputs.logs-url }}
+  site-id:
+    description: 'ID of the site deployed to.'
+    value: ${{ steps.deploy.outputs.site-id }}
+  site-name:
+    description: 'Name of the site deployed to.'
+    value: ${{ steps.deploy.outputs.site-name }}
+  production:
+    description: '"true" for a production deploy, "false" for a preview.'
+    value: ${{ steps.deploy.outputs.production }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install Deployer
+      id: install
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
+        RUNNER_OS_NAME: ${{ runner.os }}
+        RUNNER_ARCH_NAME: ${{ runner.arch }}
+        VERIFY_PROVENANCE: ${{ inputs.verify-provenance }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+
+        # Resolve version: explicit input > tag the action is pinned to > latest
+        version="${INPUT_VERSION}"
+        if [ -z "$version" ]; then
+          if [[ "${ACTION_REF:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            version="$ACTION_REF"
+          else
+            version="latest"
+          fi
+        fi
+        if [ "$version" != "latest" ] && [[ "$version" != v* ]]; then
+          version="v$version"
+        fi
+        repo="MayR-Labs/deployer-go"
+        if [ "$version" = "latest" ]; then
+          # Resolve to a concrete tag so the binary, checksums and attestation all match
+          latest_url="$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "https://github.com/${repo}/releases/latest")"
+          version="${latest_url##*/}"
+          if [[ "$version" != v* ]]; then
+            echo "::error::Could not resolve the latest Deployer release"; exit 1
+          fi
+        fi
+
+        case "$RUNNER_OS_NAME" in
+          Linux)   os=linux ;;
+          macOS)   os=darwin ;;
+          Windows) os=windows ;;
+          *) echo "::error::Unsupported runner OS: $RUNNER_OS_NAME"; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH_NAME" in
+          X64)   arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::Unsupported runner architecture: $RUNNER_ARCH_NAME"; exit 1 ;;
+        esac
+        if [ "$os" = "windows" ] && [ "$arch" != "amd64" ]; then
+          echo "::error::Deployer only ships a windows-amd64 binary"; exit 1
+        fi
+
+        asset="deployer-${os}-${arch}"
+        [ "$os" = "windows" ] && asset="${asset}.exe"
+        base="https://github.com/${repo}/releases/download/${version}"
+
+        install_dir="${RUNNER_TEMP}/deployer/bin"
+        mkdir -p "$install_dir"
+        bin="deployer"
+        [ "$os" = "windows" ] && bin="deployer.exe"
+
+        echo "📥 Downloading ${asset} (${version})"
+        curl -fsSL --retry 3 -o "${install_dir}/${bin}" "${base}/${asset}"
+        curl -fsSL --retry 3 -o "${RUNNER_TEMP}/deployer/checksums.txt" "${base}/checksums.txt"
+
+        # Verify the binary against the release checksums
+        expected="$(awk -v f="$asset" '$2 == f || $2 == "*"f { print $1 }' "${RUNNER_TEMP}/deployer/checksums.txt")"
+        if [ -z "$expected" ]; then
+          echo "::error::No checksum found for ${asset} in checksums.txt"; exit 1
+        fi
+        if command -v sha256sum >/dev/null 2>&1; then
+          actual="$(sha256sum "${install_dir}/${bin}" | awk '{print $1}')"
+        else
+          actual="$(shasum -a 256 "${install_dir}/${bin}" | awk '{print $1}')"
+        fi
+        if [ "$expected" != "$actual" ]; then
+          echo "::error::Checksum mismatch for ${asset} (expected ${expected}, got ${actual})"; exit 1
+        fi
+        echo "🔒 Checksum verified"
+
+        # Provenance: prove the binary came from this repo's release workflow,
+        # not just that it matches a checksum file from the same release page.
+        if [ "$VERIFY_PROVENANCE" = "true" ]; then
+          if ! command -v gh >/dev/null 2>&1; then
+            echo "::error::gh CLI not found; install it or set verify-provenance: false"; exit 1
+          fi
+          gh attestation verify "${install_dir}/${bin}" \
+            --repo "$repo" \
+            --signer-workflow "${repo}/.github/workflows/release.yml"
+          echo "🛡️ Build provenance verified"
+        fi
+
+        chmod +x "${install_dir}/${bin}"
+
+        path_entry="$install_dir"
+        bin_path="${install_dir}/${bin}"
+        if [ "$os" = "windows" ]; then
+          path_entry="$(cygpath -w "$install_dir")"
+          bin_path="$(cygpath -w "$bin_path")"
+        fi
+        echo "$path_entry" >> "$GITHUB_PATH"
+
+        installed="$("${install_dir}/${bin}" --version | awk '{print $NF}')"
+        echo "✅ Installed Deployer ${installed}"
+        echo "version=${installed}" >> "$GITHUB_OUTPUT"
+        echo "path=${bin_path}" >> "$GITHUB_OUTPUT"
+
+    - name: Deploy
+      id: deploy
+      if: inputs.command != 'install'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DEPLOYER_TOKEN: ${{ inputs.auth-token }}
+        D_COMMAND: ${{ inputs.command }}
+        D_CONFIGURATION: ${{ inputs.configuration }}
+        D_PRODUCTION: ${{ inputs.production }}
+        D_ALIAS: ${{ inputs.alias }}
+        D_MESSAGE: ${{ inputs.message }}
+        D_ARGS: ${{ inputs.args }}
+      run: |
+        set -euo pipefail
+
+        if [ "$D_COMMAND" != "deploy" ]; then
+          echo "::error::Unknown command '$D_COMMAND' (expected deploy or install)"; exit 1
+        fi
+        if [ -z "${DEPLOYER_TOKEN:-}" ] && [ -z "${NETLIFY_AUTH_TOKEN:-}" ]; then
+          echo "::error::The 'auth-token' input is required to deploy. Pass it from a secret: auth-token: \${{ secrets.NETLIFY_AUTH_TOKEN }}"
+          exit 1
+        fi
+        [ -n "${DEPLOYER_TOKEN:-}" ] && echo "::add-mask::${DEPLOYER_TOKEN}"
+
+        args=(deploy --non-interactive)
+        [ -n "$D_CONFIGURATION" ] && args+=("$D_CONFIGURATION")
+        case "$D_PRODUCTION" in
+          auto|"") ;;
+          true)  args+=(--prod) ;;
+          false) args+=(--preview) ;;
+          *) echo "::error::production must be auto, true or false (got '$D_PRODUCTION')"; exit 1 ;;
+        esac
+        [ -n "$D_ALIAS" ] && args+=(--alias "$D_ALIAS")
+        [ -n "$D_MESSAGE" ] && args+=(--message "$D_MESSAGE")
+
+        # deployer writes url, deploy-url, permalink, ... to $GITHUB_OUTPUT itself
+        # shellcheck disable=SC2086 # D_ARGS is intentionally word-split
+        deployer "${args[@]}" ${D_ARGS}

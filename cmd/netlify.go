@@ -39,6 +39,80 @@ func netlifyDescribe(c *config.Configuration) string {
 
 // ── Onboarding ──────────────────────────────────────────────────────────────
 
+// lockfiles a dev-dependency install may change
+var lockfiles = []string{"package.json", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"}
+
+// netlifySetup makes sure netlify-cli is available, offering to install it
+// in the project (recommended) or globally
+func netlifySetup(ctx context.Context, cc *configureContext) error {
+	dir := cc.File.Dir
+	cli, _ := netlify.FindCLI(dir)
+	if cli != nil && cli.Local {
+		success("netlify-cli is in this project (%s)", firstLine(cli.Version(dir)))
+		return nil
+	}
+
+	pm := cc.Project.PackageManager
+	type option struct {
+		label string
+		run   []string
+		dev   bool
+	}
+	var opts []option
+	if cc.Project.HasPackageJSON {
+		opts = append(opts, option{
+			label: fmt.Sprintf("Add it to this project's dev dependencies (%s). Recommended: the same version runs locally and in CI", project.InstallCommand(pm, "netlify-cli")),
+			run:   project.InstallDevArgs(pm, "netlify-cli"),
+			dev:   true,
+		})
+	}
+	if cli != nil {
+		opts = append(opts, option{label: fmt.Sprintf("Keep using the global netlify-cli (%s)", cli.Path)})
+	} else {
+		global := project.InstallGlobalArgs("netlify-cli")
+		opts = append(opts, option{label: "Install it globally (" + strings.Join(global, " ") + ")", run: global})
+	}
+	opts = append(opts, option{label: "Skip: I'll install it myself"})
+
+	labels := make([]string, len(opts))
+	for i, o := range opts {
+		labels[i] = o.label
+	}
+	title := "Deployer builds and deploys with netlify-cli, which isn't installed yet."
+	if cli != nil {
+		title = "netlify-cli is installed globally but isn't one of this project's dependencies."
+	}
+	choice, err := choose(title, labels, 0)
+	if err != nil {
+		return err
+	}
+	o := opts[choice]
+	if o.run == nil {
+		if cli == nil {
+			warn("Deploys need netlify-cli: run `%s` before `deployer deploy`", project.InstallCommand(pm, "netlify-cli"))
+		}
+		return nil
+	}
+	info("$ %s", strings.Join(o.run, " "))
+	if err := project.Run(dir, o.run); err != nil {
+		warn("%v. Install it later with `%s`; setup continues.", err, strings.Join(o.run, " "))
+		return nil
+	}
+	if o.dev {
+		cc.Touched = append(cc.Touched, lockfiles...)
+	}
+	success("Installed netlify-cli")
+	return nil
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	if line == "" {
+		return "installed"
+	}
+	return line
+}
+
 func netlifyConfigure(ctx context.Context, cc *configureContext, c *config.Configuration) error {
 	client := netlify.NewClient(cc.Token)
 	accounts, err := client.Accounts(ctx)
@@ -322,15 +396,14 @@ func netlifyBuildSettings(cc *configureContext) (*config.Netlify, error) {
 			if err := utils.WriteFileAtomic(tomlPath, []byte(content), 0o644); err != nil {
 				return nil, err
 			}
+			cc.Touched = append(cc.Touched, netlify.TomlName)
 			success("Created %s", netlify.TomlName)
 		}
 	}
-	if err := ensureGitignored(dir, ".netlify"); err != nil {
+	if changed, err := ensureGitignored(dir, ".netlify"); err != nil {
 		warn("could not update .gitignore: %v", err)
-	}
-	if cli, err := netlify.FindCLI(dir); err != nil || !cli.Local {
-		warn("netlify-cli isn't in this project's dependencies. Add it so local and CI deploys use the same version: %s",
-			project.InstallCommand(cc.Project.PackageManager, "netlify-cli"))
+	} else if changed {
+		cc.Touched = append(cc.Touched, ".gitignore")
 	}
 
 	return &config.Netlify{
@@ -339,20 +412,21 @@ func netlifyBuildSettings(cc *configureContext) (*config.Netlify, error) {
 	}, nil
 }
 
-// ensureGitignored appends entry to an existing .gitignore if it isn't there
-func ensureGitignored(dir, entry string) error {
+// ensureGitignored appends entry to an existing .gitignore if it isn't
+// there, and reports whether it changed the file
+func ensureGitignored(dir, entry string) (bool, error) {
 	p := filepath.Join(dir, ".gitignore")
 	data, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		l := strings.Trim(strings.TrimSpace(line), "/")
 		if l == entry {
-			return nil
+			return false, nil
 		}
 	}
 	s := string(data)
@@ -361,10 +435,10 @@ func ensureGitignored(dir, entry string) error {
 	}
 	s += "\n# Netlify CLI local state\n" + entry + "\n"
 	if err := utils.WriteFileAtomic(p, []byte(s), 0o644); err != nil {
-		return err
+		return false, err
 	}
 	info("Added %s to .gitignore", entry)
-	return nil
+	return true, nil
 }
 
 // ── Deploy ──────────────────────────────────────────────────────────────────

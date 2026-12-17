@@ -21,6 +21,9 @@ import (
 const (
 	PasswordEnvVar = "DEPLOYER_PASSWORD"
 	TTLEnvVar      = "DEPLOYER_TTL"
+	// TokenEnvVar supplies a token for any platform (the GitHub Action sets
+	// it); the platform's own variable, e.g. NETLIFY_AUTH_TOKEN, wins
+	TokenEnvVar = "DEPLOYER_TOKEN"
 )
 
 const maxPasswordAttempts = 3
@@ -185,7 +188,10 @@ func resolveToken(ctx context.Context, p *platform, configID, configName string,
 		return &resolvedToken{Value: v, Source: "prompt"}, nil
 	}
 	if v := os.Getenv(p.TokenEnv); v != "" {
-		return &resolvedToken{Value: v, Source: "env"}, nil
+		return &resolvedToken{Value: v, Source: "env", Label: "$" + p.TokenEnv}, nil
+	}
+	if v := os.Getenv(TokenEnvVar); v != "" {
+		return &resolvedToken{Value: v, Source: "env", Label: "$" + TokenEnvVar}, nil
 	}
 
 	s, err := loadStore()
@@ -208,7 +214,7 @@ func resolveToken(ctx context.Context, p *platform, configID, configName string,
 	}
 
 	if err := requireInteractive("a token for configuration \"" + configName + "\""); err != nil {
-		return nil, fmt.Errorf("no %s token for %q on this machine: set %s, or run `deployer tokens use %s <token>`", p.Name, configName, p.TokenEnv, configName)
+		return nil, fmt.Errorf("no %s token for %q on this machine: set %s (or %s), or run `deployer tokens use %s <token>`", p.Name, configName, p.TokenEnv, TokenEnvVar, configName)
 	}
 	warn("No %s token is set up for %q on this machine.", p.Name, configName)
 	pick, err := pickToken(ctx, p, configName, true)

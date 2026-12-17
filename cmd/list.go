@@ -94,10 +94,11 @@ var whoamiCmd = &cobra.Command{
 			return err
 		}
 		source := tok.Source
-		if tok.Label != "" {
+		switch {
+		case tok.Source == "env":
+			source = tok.Label
+		case tok.Label != "":
 			source = fmt.Sprintf("saved token %q", tok.Label)
-		} else if tok.Source == "env" {
-			source = "$" + p.TokenEnv
 		}
 		success("%q deploys to %s as %s (%s)", e.Name, describe(e.Configuration), owner, source)
 		return nil

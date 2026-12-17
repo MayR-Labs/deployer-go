@@ -10,6 +10,8 @@ import (
 
 	"github.com/MayR-Labs/deployer-go/internal/ci"
 	"github.com/MayR-Labs/deployer-go/internal/config"
+	"github.com/MayR-Labs/deployer-go/internal/project"
+	"github.com/MayR-Labs/deployer-go/internal/utils"
 )
 
 var (
@@ -31,7 +33,7 @@ Which configuration: the one named, else the default, else the only one, else
 you're asked (in CI, name it or set a default).
 
 Which token: --prompt-for-token asks for one and doesn't save it; otherwise
-NETLIFY_AUTH_TOKEN if set (CI), otherwise the token saved for this
+NETLIFY_AUTH_TOKEN (or DEPLOYER_TOKEN) if set (CI), otherwise the token saved for this
 configuration on this machine (unlocked with your password), otherwise you're
 asked for one.
 
@@ -40,6 +42,11 @@ deploy.production mode does: "auto" (default) deploys to production from the
 production branch and a preview elsewhere (pull requests always preview, with
 alias pr-<number>), "always" or "never". Local production deploys ask first
 unless --yes.
+
+Before a local deploy in a git repository, deployer offers to commit any
+uncommitted changes (netlify-cli deploys the working directory, so they would
+be included), then asks for the deploy message, defaulting to the last commit
+subject. --yes skips these questions and deploys as is.
 
 Arguments after -- go to netlify deploy as they are.`,
 	Example: `  deployer deploy
@@ -85,7 +92,7 @@ Arguments after -- go to netlify deploy as they are.`,
 		}
 		switch tok.Source {
 		case "env":
-			info("🔑 Using %s from the environment", p.TokenEnv)
+			info("🔑 Using %s from the environment", tok.Label[1:])
 		case "store":
 			info("🔑 Using saved token %q", tok.Label)
 		}
@@ -94,6 +101,9 @@ Arguments after -- go to netlify deploy as they are.`,
 			File: f, Entry: e, Token: tok.Value, CI: ci.Detect(),
 			Alias: deployAlias, Message: deployMessageFlag, Yes: deployYes, JSON: deployJSON, ExtraArgs: extra,
 		}
+		if err := prepareWorkingTree(dc); err != nil {
+			return err
+		}
 		if deployProd {
 			dc.Force = "production"
 		} else if deployPreview {
@@ -101,6 +111,77 @@ Arguments after -- go to netlify deploy as they are.`,
 		}
 		return p.Deploy(ctx, dc)
 	},
+}
+
+// maxListedChanges is how many uncommitted files are shown before "and N more"
+const maxListedChanges = 10
+
+// interactiveDeploy reports whether deploy may ask questions
+func interactiveDeploy(dc *deployContext) bool {
+	return !dc.CI.CI && !nonInteractive && !dc.Yes && utils.StdinIsTerminal()
+}
+
+// prepareWorkingTree runs before a local deploy: netlify-cli deploys the
+// working directory, so offer to commit uncommitted changes first, then ask
+// for the deploy message (default: the last commit's subject).
+func prepareWorkingTree(dc *deployContext) error {
+	dir := dc.File.Dir
+	if dc.CI.CI || nonInteractive || !project.IsGitRepo(dir) {
+		return nil
+	}
+	changes, err := project.Changes(dir)
+	if err != nil {
+		return err
+	}
+	if len(changes) > 0 {
+		plain("")
+		warn("You have %d uncommitted change(s):", len(changes))
+		for i, c := range changes {
+			if i == maxListedChanges {
+				plain("   … and %d more", len(changes)-maxListedChanges)
+				break
+			}
+			plain("   %s", c)
+		}
+		if !interactiveDeploy(dc) {
+			warn("deploying them anyway (--yes)")
+		} else {
+			choice, err := choose("The deploy includes uncommitted changes. Commit them first?", []string{
+				"Commit all changes, then deploy",
+				"Deploy without committing",
+				"Cancel",
+			}, 0)
+			if err != nil {
+				return err
+			}
+			switch choice {
+			case 0:
+				msg, err := askRequired("Commit message", "", nil)
+				if err != nil {
+					return err
+				}
+				if err := project.CommitAll(dir, msg); err != nil {
+					return err
+				}
+				success("Committed")
+			case 2:
+				return errors.New("cancelled")
+			}
+		}
+	}
+
+	if dc.Message == "" && interactiveDeploy(dc) {
+		def := project.LastCommitSubject(dir)
+		if def == "" {
+			def = "Deployed with deployer"
+		}
+		msg, err := ask("Deploy message", def)
+		if err != nil {
+			return err
+		}
+		dc.Message = msg
+	}
+	return nil
 }
 
 // selectConfiguration picks by name/ID, then default, then the only one,
@@ -143,8 +224,8 @@ func init() {
 	fl.BoolVar(&deployProd, "prod", false, "deploy to production")
 	fl.BoolVar(&deployPreview, "preview", false, "make a preview deploy")
 	fl.StringVar(&deployAlias, "alias", "", "alias for a preview deploy (default: pr-<number> or the branch name)")
-	fl.StringVarP(&deployMessageFlag, "message", "m", "", "deploy message (default: PR title or last commit subject)")
+	fl.StringVarP(&deployMessageFlag, "message", "m", "", "deploy message (default: asks, suggesting the last commit subject; PR title in CI)")
 	fl.BoolVarP(&deployPrompt, "prompt-for-token", "P", false, "ask for the auth token now and don't save it")
-	fl.BoolVarP(&deployYes, "yes", "y", false, "don't ask before a local production deploy")
+	fl.BoolVarP(&deployYes, "yes", "y", false, "don't ask anything: deploy as is, with the default message")
 	fl.BoolVar(&deployJSON, "json", false, "print the deploy result as JSON on stdout")
 }

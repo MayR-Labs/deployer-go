@@ -79,6 +79,12 @@ func runConfigure(ctx context.Context, f *config.File) error {
 	} else {
 		plain("Platform: %s (the only one supported so far)", p.Name)
 	}
+	cc := &configureContext{File: f, Project: proj}
+	if p.Setup != nil {
+		if err := p.Setup(ctx, cc); err != nil {
+			return err
+		}
+	}
 
 	// Name and description
 	def := "production"
@@ -114,7 +120,7 @@ func runConfigure(ctx context.Context, f *config.File) error {
 
 	// Platform onboarding
 	c := &config.Configuration{Name: name, Description: desc, Platform: p.ID}
-	cc := &configureContext{File: f, Project: proj, ConfigName: name, Token: pick.Value}
+	cc.ConfigName, cc.Token = name, pick.Value
 	if err := p.Configure(ctx, cc, c); err != nil {
 		return err
 	}
@@ -136,10 +142,63 @@ func runConfigure(ctx context.Context, f *config.File) error {
 		}
 	}
 
+	if err := offerCommitSetup(f.Dir, append([]string{config.FileName}, cc.Touched...), name, p.Name); err != nil {
+		warn("%v", err)
+	}
+
 	plain("")
 	success("Ready. Deploy with: deployer deploy %s", name)
 	plain("   In CI, set the %s secret and run: deployer deploy %s", p.TokenEnv, name)
-	plain("   Commit %s (it holds no secrets).", config.FileName)
+	return nil
+}
+
+// offerCommitSetup offers to commit (or stage) the files setup created or
+// changed. deployer.json holds no secrets, so it is safe to commit.
+func offerCommitSetup(dir string, candidates []string, configName, platformName string) error {
+	if !project.IsGitRepo(dir) {
+		plain("   Commit %s with your project (it holds no secrets).", config.FileName)
+		return nil
+	}
+	var paths []string
+	seen := map[string]bool{}
+	for _, c := range candidates {
+		if seen[c] || !utils.FileExists(filepath.Join(dir, c)) {
+			continue
+		}
+		seen[c] = true
+		if changes, err := project.Changes(dir, c); err == nil && len(changes) > 0 {
+			paths = append(paths, c)
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	plain("")
+	info("Setup created or changed: %s", strings.Join(paths, ", "))
+	choice, err := choose("Add them to git?", []string{
+		"Commit them now (only these files)",
+		"Stage them (git add) without committing",
+		"Leave them for now",
+	}, 0)
+	if err != nil {
+		return err
+	}
+	switch choice {
+	case 0:
+		msg, err := ask("Commit message", fmt.Sprintf("Set up deployer: %s on %s", configName, platformName))
+		if err != nil {
+			return err
+		}
+		if err := project.CommitPaths(dir, msg, paths); err != nil {
+			return err
+		}
+		success("Committed %s", strings.Join(paths, ", "))
+	case 1:
+		if err := project.StagePaths(dir, paths); err != nil {
+			return err
+		}
+		success("Staged %s", strings.Join(paths, ", "))
+	}
 	return nil
 }
 

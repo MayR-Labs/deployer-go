@@ -18,6 +18,9 @@ type platform struct {
 	TokenEnv  string // env var that supplies a token (CI)
 	TokenHelp string // where to create a token
 
+	// Setup prepares the project right after the platform is chosen
+	// (e.g. installs the platform's CLI)
+	Setup func(ctx context.Context, cc *configureContext) error
 	// Verify checks a token and returns who owns it, for display
 	Verify func(ctx context.Context, token string) (string, error)
 	// Configure runs the platform's onboarding and fills in c
@@ -34,6 +37,9 @@ type configureContext struct {
 	Project    project.Info
 	ConfigName string
 	Token      string
+	// Touched lists files (relative to File.Dir) that setup created or
+	// changed, so they can be offered for commit with deployer.json
+	Touched []string
 }
 
 // deployContext is one deploy request
@@ -56,6 +62,7 @@ var platforms = []*platform{
 		Name:      "Netlify",
 		TokenEnv:  netlify.TokenEnvVar,
 		TokenHelp: netlify.TokenHelpURL,
+		Setup:     netlifySetup,
 		Verify:    netlifyVerify,
 		Configure: netlifyConfigure,
 		Deploy:    netlifyDeploy,
