@@ -125,9 +125,9 @@ install_binary() {
     fi
     EXPECTED=$(awk -v f="${BINARY_FILE}" '$2 == f || $2 == "*"f { print $1 }' "${TMP_DIR}/checksums.txt")
     if command -v sha256sum >/dev/null 2>&1; then
-        ACTUAL=$(sha256sum "${TMP_FILE}" | awk '{print $1}')
+        ACTUAL=$(sha256sum < "${TMP_FILE}" | awk '{print $1}')
     else
-        ACTUAL=$(shasum -a 256 "${TMP_FILE}" | awk '{print $1}')
+        ACTUAL=$(shasum -a 256 < "${TMP_FILE}" | awk '{print $1}')
     fi
     if [ -z "${EXPECTED}" ] || [ "${EXPECTED}" != "${ACTUAL}" ]; then
         echo -e "${RED}Error: Checksum verification failed for ${BINARY_FILE}${NC}"

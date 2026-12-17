@@ -153,10 +153,12 @@ runs:
         if [ -z "$expected" ]; then
           echo "::error::No checksum found for ${asset} in checksums.txt"; exit 1
         fi
+        # Hash from stdin: with a file name containing backslashes (Windows'
+        # RUNNER_TEMP), sha256sum prefixes its output line with "\"
         if command -v sha256sum >/dev/null 2>&1; then
-          actual="$(sha256sum "${install_dir}/${bin}" | awk '{print $1}')"
+          actual="$(sha256sum < "${install_dir}/${bin}" | awk '{print $1}')"
         else
-          actual="$(shasum -a 256 "${install_dir}/${bin}" | awk '{print $1}')"
+          actual="$(shasum -a 256 < "${install_dir}/${bin}" | awk '{print $1}')"
         fi
         if [ "$expected" != "$actual" ]; then
           echo "::error::Checksum mismatch for ${asset} (expected ${expected}, got ${actual})"; exit 1
