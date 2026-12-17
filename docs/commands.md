@@ -12,13 +12,13 @@ Status output goes to stderr; stdout carries only `--json` results.
 Creates `deployer.json` in the current directory with a first configuration.
 Fails if one already exists (use `add`).
 
-Steps: platform (Netlify) → netlify-cli: if it isn't one of the project's
+Steps: platform (Netlify, Vercel or Cloudflare) → the platform's CLI (netlify-cli, vercel or wrangler): if it isn't one of the project's
 dependencies, choose to add it as a dev dependency (with the project's package
-manager), install it globally (`npm install --global netlify-cli`), keep an
+manager), install it globally (`npm install --global <cli>`), keep an
 existing global one, or skip → configuration name (default `production`) and
 description → token (saved or new; a new one is verified and its owner shown) →
-create or link a site → build settings (let netlify-cli build, publish directory,
-production branch) → `netlify.toml` if missing → save the token (creating the token
+create or link a site or project → build settings (per platform, see
+[platforms.md](platforms.md)) and production branch → `netlify.toml` if missing (Netlify) → save the token (creating the token
 store with a password and hint the first time) → in a git repository, commit,
 stage or leave the files setup created or changed (`deployer.json`,
 `netlify.toml`, `.gitignore`, `package.json` and the lockfile). Committing
@@ -44,7 +44,7 @@ platform is not deleted.
 
 ## Deploying
 
-### `deployer deploy [configuration] [-- netlify args]`
+### `deployer deploy [configuration] [-- platform CLI args]`
 
 | Flag | Meaning |
 | :-- | :-- |
@@ -96,10 +96,10 @@ Tokens are named by label or ID.
 
 | Variable | Meaning |
 | :-- | :-- |
-| `NETLIFY_AUTH_TOKEN` | token to deploy with (takes priority over saved tokens) |
+| `NETLIFY_AUTH_TOKEN`, `VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN` | token to deploy with on that platform (takes priority over saved tokens) |
 | `DEPLOYER_TOKEN` | token for any platform (used by the GitHub Action; the platform's own variable wins) |
 | `CI` | `true` turns prompts off |
 | `DEPLOYER_HOME` | token store directory |
-| `DEPLOYER_PASSWORD` | store password for scripts (prefer `NETLIFY_AUTH_TOKEN` in CI) |
+| `DEPLOYER_PASSWORD` | store password for scripts (prefer the platform's token variable in CI) |
 | `DEPLOYER_TTL` | how long an unlock lasts (default `15m`, max `12h`) |
-| `DEPLOYER_NETLIFY_API_URL` | Netlify API root (tests) |
+| `DEPLOYER_NETLIFY_API_URL`, `DEPLOYER_VERCEL_API_URL`, `DEPLOYER_CLOUDFLARE_API_URL` | API roots (tests) |

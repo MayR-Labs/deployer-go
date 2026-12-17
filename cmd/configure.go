@@ -70,6 +70,9 @@ func runConfigure(ctx context.Context, f *config.File) error {
 		names := make([]string, len(platforms))
 		for i, pl := range platforms {
 			names[i] = pl.Name
+			if pl.Summary != "" {
+				names[i] += "  (" + pl.Summary + ")"
+			}
 		}
 		i, err := choose("Platform", names, 0)
 		if err != nil {

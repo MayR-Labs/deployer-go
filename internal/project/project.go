@@ -182,3 +182,40 @@ func RunCommand(pm, script string) string {
 		return pm + " " + script
 	}
 }
+
+// ExecCommand runs a package binary through the package manager, e.g.
+// "pnpm exec opennextjs-cloudflare build" or "npx opennextjs-cloudflare build"
+func ExecCommand(pm, command string) string {
+	switch pm {
+	case "pnpm":
+		return "pnpm exec " + command
+	case "yarn":
+		return "yarn " + command
+	case "bun":
+		return "bunx " + command
+	default:
+		return "npx " + command
+	}
+}
+
+// HasDependency reports whether package.json in dir lists pkg in any
+// dependency section
+func HasDependency(dir, pkg string) bool {
+	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	if err != nil {
+		return false
+	}
+	var p map[string]json.RawMessage
+	if json.Unmarshal(data, &p) != nil {
+		return false
+	}
+	for _, sec := range []string{"dependencies", "devDependencies", "optionalDependencies"} {
+		var deps map[string]string
+		if json.Unmarshal(p[sec], &deps) == nil {
+			if _, ok := deps[pkg]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}

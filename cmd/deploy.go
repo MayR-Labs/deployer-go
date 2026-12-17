@@ -25,15 +25,18 @@ var (
 )
 
 var deployCmd = &cobra.Command{
-	Use:   "deploy [configuration] [-- extra netlify deploy args]",
+	Use:   "deploy [configuration] [-- extra platform CLI args]",
 	Short: "Build and deploy a configuration",
-	Long: `Builds and deploys with the project's own netlify-cli.
+	Long: `Builds and deploys with the platform's own CLI from the project's
+node_modules: netlify-cli for Netlify, vercel for Vercel, wrangler for
+Cloudflare.
 
 Which configuration: the one named, else the default, else the only one, else
 you're asked (in CI, name it or set a default).
 
 Which token: --prompt-for-token asks for one and doesn't save it; otherwise
-NETLIFY_AUTH_TOKEN (or DEPLOYER_TOKEN) if set (CI), otherwise the token saved for this
+the platform's variable (NETLIFY_AUTH_TOKEN, VERCEL_TOKEN or
+CLOUDFLARE_API_TOKEN) or DEPLOYER_TOKEN if set (CI), otherwise the token saved for this
 configuration on this machine (unlocked with your password), otherwise you're
 asked for one.
 
@@ -44,11 +47,11 @@ alias pr-<number>), "always" or "never". Local production deploys ask first
 unless --yes.
 
 Before a local deploy in a git repository, deployer offers to commit any
-uncommitted changes (netlify-cli deploys the working directory, so they would
+uncommitted changes (the CLIs deploy the working directory, so they would
 be included), then asks for the deploy message, defaulting to the last commit
 subject. --yes skips these questions and deploys as is.
 
-Arguments after -- go to netlify deploy as they are.`,
+Arguments after -- go to the platform's deploy command as they are.`,
 	Example: `  deployer deploy
   deployer deploy staging --preview --alias demo
   deployer deploy production --prod -P
@@ -121,7 +124,7 @@ func interactiveDeploy(dc *deployContext) bool {
 	return !dc.CI.CI && !nonInteractive && !dc.Yes && utils.StdinIsTerminal()
 }
 
-// prepareWorkingTree runs before a local deploy: netlify-cli deploys the
+// prepareWorkingTree runs before a local deploy: the platform CLI deploys the
 // working directory, so offer to commit uncommitted changes first, then ask
 // for the deploy message (default: the last commit's subject).
 func prepareWorkingTree(dc *deployContext) error {

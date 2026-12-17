@@ -3,57 +3,24 @@ package netlify
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
-	"path/filepath"
-	"strings"
-	"sync"
+
+	"github.com/MayR-Labs/deployer-go/internal/nodecli"
 )
 
 // CLI is a netlify-cli executable
-type CLI struct {
-	Path  string
-	Local bool // from the project's node_modules
-}
+type CLI struct{ *nodecli.CLI }
 
-// ErrNoCLI means netlify-cli is neither in node_modules nor on PATH
-var ErrNoCLI = errors.New("netlify-cli not found in node_modules/.bin or on PATH")
-
-// FindCLI looks for node_modules/.bin/netlify in dir and its parents (up to
-// the git root, so hoisted monorepo installs are found), then on PATH.
+// FindCLI looks for netlify-cli in the project's node_modules (up to the git
+// root), then on PATH
 func FindCLI(dir string) (*CLI, error) {
-	d, err := filepath.Abs(dir)
+	c, err := nodecli.Find(dir, "netlify")
 	if err != nil {
 		return nil, err
 	}
-	for {
-		p := filepath.Join(d, "node_modules", ".bin", binName())
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return &CLI{Path: p, Local: true}, nil
-		}
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
-			break
-		}
-		parent := filepath.Dir(d)
-		if parent == d {
-			break
-		}
-		d = parent
-	}
-	if p, err := exec.LookPath("netlify"); err == nil {
-		return &CLI{Path: p}, nil
-	}
-	return nil, ErrNoCLI
-}
-
-func binName() string {
-	if os.PathSeparator == '\\' {
-		return "netlify.cmd"
-	}
-	return "netlify"
+	return &CLI{c}, nil
 }
 
 // DeployOptions describe one `netlify deploy`
@@ -129,14 +96,7 @@ func (o DeployOptions) Args(supportsNoBuild bool) []string {
 // env returns the process environment with the token and site set, and any
 // inherited values for them replaced
 func (o DeployOptions) env() []string {
-	var out []string
-	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, TokenEnvVar+"=") || strings.HasPrefix(kv, "NETLIFY_SITE_ID=") {
-			continue
-		}
-		out = append(out, kv)
-	}
-	return append(out, TokenEnvVar+"="+o.Token, "NETLIFY_SITE_ID="+o.SiteID)
+	return nodecli.Env(map[string]string{TokenEnvVar: o.Token, "NETLIFY_SITE_ID": o.SiteID})
 }
 
 // SupportsNoBuild asks the CLI whether `deploy` has a --no-build flag
@@ -147,17 +107,6 @@ func (c *CLI) SupportsNoBuild(dir string) bool {
 	return err == nil && bytes.Contains(out, []byte("--no-build"))
 }
 
-// Version returns `netlify --version`
-func (c *CLI) Version(dir string) string {
-	cmd := exec.Command(c.Path, "--version")
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
-}
-
 // Deploy runs `netlify deploy`, streaming its logs to logs, and returns the
 // parsed --json result
 func (c *CLI) Deploy(o DeployOptions, logs io.Writer) (*DeployResult, error) {
@@ -165,7 +114,7 @@ func (c *CLI) Deploy(o DeployOptions, logs io.Writer) (*DeployResult, error) {
 	cmd.Dir = o.Dir
 	cmd.Env = o.env()
 	// stdout and stderr are copied by separate goroutines: share one lock
-	logs = &lockedWriter{w: logs}
+	logs = &nodecli.LockedWriter{W: logs}
 	cmd.Stderr = logs
 	split := &jsonSplitter{logs: logs}
 	cmd.Stdout = split
@@ -181,18 +130,6 @@ func (c *CLI) Deploy(o DeployOptions, logs io.Writer) (*DeployResult, error) {
 		return nil, fmt.Errorf("could not read netlify-cli's --json output: %w", err)
 	}
 	return &res, nil
-}
-
-// lockedWriter serialises writes from several goroutines
-type lockedWriter struct {
-	mu sync.Mutex
-	w  io.Writer
-}
-
-func (l *lockedWriter) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.w.Write(p)
 }
 
 // jsonSplitter forwards log lines and keeps the trailing JSON object, which

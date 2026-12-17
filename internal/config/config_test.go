@@ -103,3 +103,33 @@ func TestDeployDefaults(t *testing.T) {
 		t.Fatalf("defaults: %s %s", d.ProductionMode(), d.Branch())
 	}
 }
+
+func TestValidateOtherPlatforms(t *testing.T) {
+	f := New(t.TempDir())
+	f.Add(&Configuration{Name: "web", Platform: PlatformVercel, Vercel: &Vercel{OrgID: "team_1", Project: VercelProject{ID: "prj_1", Name: "app"}}})
+	f.Add(&Configuration{Name: "pages", Platform: PlatformCloudflare, Cloudflare: &Cloudflare{AccountID: "a1", Product: CloudflarePages, Project: "site", Build: CloudflareBuild{OutputDir: "out"}}})
+	f.Add(&Configuration{Name: "worker", Platform: PlatformCloudflare, Cloudflare: &Cloudflare{AccountID: "a1", Product: CloudflareWorkers, Project: "w", Tool: "opennextjs-cloudflare"}})
+	if err := f.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	g, err := Load(f.Path())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if e, err := g.Lookup("pages"); err != nil || e.DeploySettings().Branch() != "main" {
+		t.Fatalf("Lookup(pages) = %+v, %v", e, err)
+	}
+	bad := []*Configuration{
+		{Name: "x", Platform: PlatformVercel, Vercel: &Vercel{Project: VercelProject{ID: "prj_1"}}},
+		{Name: "x", Platform: PlatformCloudflare, Cloudflare: &Cloudflare{AccountID: "a", Product: "functions", Project: "p"}},
+		{Name: "x", Platform: PlatformCloudflare, Cloudflare: &Cloudflare{AccountID: "a", Product: CloudflarePages, Project: "p"}},
+		{Name: "x", Platform: PlatformCloudflare, Cloudflare: &Cloudflare{AccountID: "a", Product: CloudflareWorkers, Project: "p", Tool: "npm"}},
+	}
+	for i, c := range bad {
+		h := New(t.TempDir())
+		h.Add(c)
+		if err := h.Validate(); err == nil {
+			t.Errorf("bad configuration %d validated", i)
+		}
+	}
+}

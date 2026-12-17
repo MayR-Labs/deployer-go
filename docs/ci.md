@@ -1,8 +1,10 @@
 # Deploying from CI
 
-In CI deployer reads the token from `NETLIFY_AUTH_TOKEN` and never prompts
+In CI deployer reads the token from the platform's variable (`NETLIFY_AUTH_TOKEN`,
+`VERCEL_TOKEN` or `CLOUDFLARE_API_TOKEN`) or `DEPLOYER_TOKEN`, and never prompts
 (`CI=true` is set by GitHub Actions, GitLab and most others). The site ID comes
-from `deployer.json`, so no `NETLIFY_SITE_ID` secret is needed.
+from `deployer.json`, so no site or project ID secrets are needed (no
+`NETLIFY_SITE_ID`, `VERCEL_PROJECT_ID` or `CLOUDFLARE_ACCOUNT_ID`).
 
 ## GitHub Actions
 
@@ -86,10 +88,25 @@ with the URL, permalink, log and commit is added too.
 
 ## Other CI systems
 
-Install the binary and run deployer with the token in `NETLIFY_AUTH_TOKEN`
+Install the binary and run deployer with the token in the platform's variable
 (or `DEPLOYER_TOKEN`, which works for any platform):
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/MayR-Labs/deployer-go/main/install.sh | INSTALL_DIR="$HOME/.local/bin" bash
 deployer deploy production
 ```
+
+## Vercel and Cloudflare
+
+The action and the command are the same; only the secret changes:
+
+```yaml
+      - uses: MayR-Labs/deployer-go@v0.1.0
+        with:
+          auth-token: ${{ secrets.VERCEL_TOKEN }}         # or secrets.CLOUDFLARE_API_TOKEN
+          configuration: production
+```
+
+- A Cloudflare token needs **Account Settings: Read** plus **Cloudflare Pages: Edit**
+  (Pages) or **Workers Scripts: Edit** (Workers).
+- A Vercel token scoped to the project's team is enough.

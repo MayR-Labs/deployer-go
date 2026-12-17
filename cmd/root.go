@@ -23,11 +23,11 @@ var (
 
 var rootCmd = &cobra.Command{
 	Use:   "deployer",
-	Short: "Deployer - deploy projects to hosting platforms (Netlify first)",
+	Short: "Deployer - deploy projects to Netlify, Vercel and Cloudflare",
 	Long: `Deployer sets up and runs deploys from your terminal and from CI.
 
   deployer init        set up the first deploy configuration (deployer.json)
-  deployer deploy      build and deploy with the project's own netlify-cli
+  deployer deploy      build and deploy with the platform's own CLI
 
 deployer.json lists a project's deploy configurations and is safe to commit.
 Auth tokens never go in the project: they live encrypted in your user data

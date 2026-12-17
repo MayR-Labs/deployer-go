@@ -23,6 +23,19 @@ const FileName = "deployer.json"
 // CurrentVersion is the deployer.json format version this build writes
 const CurrentVersion = 1
 
+// Platform IDs
+const (
+	PlatformNetlify    = "netlify"
+	PlatformVercel     = "vercel"
+	PlatformCloudflare = "cloudflare"
+)
+
+// Cloudflare products
+const (
+	CloudflarePages   = "pages"
+	CloudflareWorkers = "workers"
+)
+
 // Production modes
 const (
 	ProductionAuto   = "auto"   // production when deploying the production branch
@@ -45,10 +58,25 @@ type File struct {
 
 // Configuration is one deploy target
 type Configuration struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description,omitempty"`
-	Platform    string   `json:"platform"`
-	Netlify     *Netlify `json:"netlify,omitempty"`
+	Name        string      `json:"name"`
+	Description string      `json:"description,omitempty"`
+	Platform    string      `json:"platform"`
+	Netlify     *Netlify    `json:"netlify,omitempty"`
+	Vercel      *Vercel     `json:"vercel,omitempty"`
+	Cloudflare  *Cloudflare `json:"cloudflare,omitempty"`
+}
+
+// DeploySettings returns the platform's production settings
+func (c *Configuration) DeploySettings() Deploy {
+	switch {
+	case c.Netlify != nil:
+		return c.Netlify.Deploy
+	case c.Vercel != nil:
+		return c.Vercel.Deploy
+	case c.Cloudflare != nil:
+		return c.Cloudflare.Deploy
+	}
+	return Deploy{}
 }
 
 // Netlify holds the Netlify-specific settings of a configuration
@@ -73,6 +101,50 @@ type NetlifyBuild struct {
 	PublishDir   string `json:"publishDir,omitempty"`
 	FunctionsDir string `json:"functionsDir,omitempty"`
 	Filter       string `json:"filter,omitempty"`
+}
+
+// Vercel holds the Vercel-specific settings of a configuration
+type Vercel struct {
+	Team    string        `json:"team,omitempty"` // team slug, for display
+	OrgID   string        `json:"orgId"`          // team ID, or user ID for a personal account
+	Project VercelProject `json:"project"`
+	Build   VercelBuild   `json:"build"`
+	Deploy  Deploy        `json:"deploy"`
+}
+
+// VercelProject identifies a Vercel project
+type VercelProject struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// VercelBuild controls how a Vercel deploy is built
+type VercelBuild struct {
+	// Prebuilt builds on this machine (or CI runner) with `vercel build` and
+	// uploads the output; otherwise Vercel builds the uploaded source remotely
+	Prebuilt bool `json:"prebuilt"`
+}
+
+// Cloudflare holds the Cloudflare-specific settings of a configuration
+type Cloudflare struct {
+	Account   string `json:"account,omitempty"` // account name, for display
+	AccountID string `json:"accountId"`
+	Product   string `json:"product"` // pages | workers
+	Project   string `json:"project"` // Pages project or Worker name
+	// Tool deploys a Worker: "wrangler" (default) or "opennextjs-cloudflare"
+	// (Next.js through @opennextjs/cloudflare)
+	Tool   string          `json:"tool,omitempty"`
+	Build  CloudflareBuild `json:"build"`
+	Deploy Deploy          `json:"deploy"`
+}
+
+// CloudflareBuild controls how a Cloudflare deploy is built
+type CloudflareBuild struct {
+	// Command runs before deploying, e.g. "pnpm build" or
+	// "pnpm opennextjs-cloudflare build"; empty deploys what's already built
+	Command string `json:"command,omitempty"`
+	// OutputDir is the directory a Pages deploy uploads
+	OutputDir string `json:"outputDir,omitempty"`
 }
 
 // Deploy controls production vs preview deploys
@@ -164,22 +236,53 @@ func (f *File) Validate() error {
 			return fmt.Errorf("configurations %s and %s are both named %q", other, id, c.Name)
 		}
 		names[key] = id
-		switch c.Platform {
-		case "netlify":
-			if c.Netlify == nil || c.Netlify.Site.ID == "" {
-				return fmt.Errorf("configuration %q has no netlify.site.id", c.Name)
-			}
-			switch c.Netlify.Deploy.ProductionMode() {
-			case ProductionAuto, ProductionAlways, ProductionNever:
-			default:
-				return fmt.Errorf("configuration %q: netlify.deploy.production must be auto, always or never", c.Name)
-			}
-		default:
-			return fmt.Errorf("configuration %q: unsupported platform %q", c.Name, c.Platform)
+		if err := c.validatePlatform(); err != nil {
+			return fmt.Errorf("configuration %q: %w", c.Name, err)
 		}
 	}
 	if f.Default != "" && f.Configurations[f.Default] == nil {
 		return fmt.Errorf("default %q is not a configuration", f.Default)
+	}
+	return nil
+}
+
+func (c *Configuration) validatePlatform() error {
+	var d Deploy
+	switch c.Platform {
+	case PlatformNetlify:
+		if c.Netlify == nil || c.Netlify.Site.ID == "" {
+			return errors.New("no netlify.site.id")
+		}
+		d = c.Netlify.Deploy
+	case PlatformVercel:
+		if c.Vercel == nil || c.Vercel.Project.ID == "" || c.Vercel.OrgID == "" {
+			return errors.New("needs vercel.orgId and vercel.project.id")
+		}
+		d = c.Vercel.Deploy
+	case PlatformCloudflare:
+		cf := c.Cloudflare
+		if cf == nil || cf.AccountID == "" || cf.Project == "" {
+			return errors.New("needs cloudflare.accountId and cloudflare.project")
+		}
+		if cf.Product != CloudflarePages && cf.Product != CloudflareWorkers {
+			return errors.New("cloudflare.product must be pages or workers")
+		}
+		switch cf.Tool {
+		case "", "wrangler", "opennextjs-cloudflare":
+		default:
+			return errors.New("cloudflare.tool must be wrangler or opennextjs-cloudflare")
+		}
+		if cf.Product == CloudflarePages && cf.Build.OutputDir == "" {
+			return errors.New("a Pages deploy needs cloudflare.build.outputDir")
+		}
+		d = cf.Deploy
+	default:
+		return fmt.Errorf("unsupported platform %q", c.Platform)
+	}
+	switch d.ProductionMode() {
+	case ProductionAuto, ProductionAlways, ProductionNever:
+	default:
+		return fmt.Errorf("%s.deploy.production must be auto, always or never", c.Platform)
 	}
 	return nil
 }

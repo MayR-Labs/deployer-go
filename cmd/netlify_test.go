@@ -43,7 +43,7 @@ func TestPreviewAlias(t *testing.T) {
 		{deployContext{File: f, CI: ci.Env{Branch: "a-very-long-branch-name-that-goes-on-and-on-forever"}}, "a-very-long-branch-name-that-goes-on"},
 	}
 	for _, c := range cases {
-		if got := previewAlias(&c.dc); got != c.want {
+		if got := previewAlias(&c.dc, netlifyMaxAlias); got != c.want {
 			t.Errorf("previewAlias = %q, want %q", got, c.want)
 		}
 	}

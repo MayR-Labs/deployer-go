@@ -1,6 +1,6 @@
 # 🚚 Deployer
 
-**Deployer** sets up and runs deploys for your projects, from your terminal and from CI. It starts with **Netlify**: it creates or links the site, writes the config, and deploys with the project's own `netlify-cli`.
+**Deployer** sets up and runs deploys for your projects, from your terminal and from CI. It supports **Netlify**, **Vercel** and **Cloudflare** (Pages and Workers): it creates or links the site or project, writes the config, and deploys with the platform's own CLI from your project (`netlify-cli`, `vercel`, `wrangler`).
 
 ```bash
 deployer init      # pick a token, create or link a site, write deployer.json
@@ -31,12 +31,13 @@ deployer deploy    # build and deploy (production on main, previews elsewhere)
 
 ## ✨ Why Deployer?
 
-- **🧭 Guided setup**: installs netlify-cli (as a dev dependency or globally, your choice), checks your token and shows who owns it, suggests site names (`{team}-{project}`, `{owner}-{project}`, `{owner}-{repo}`, `{project}`, with `-staging`-style suffixes), creates the site or links one you already have, writes `netlify.toml`, and offers to commit the setup files.
+- **🌍 Three platforms**: Netlify, Vercel, and Cloudflare Pages or Workers (Next.js through OpenNext). See [docs/platforms.md](docs/platforms.md).
+- **🧭 Guided setup**: installs the platform's CLI (as a dev dependency or globally, your choice), checks your token and shows who owns it, suggests site names (`{team}-{project}`, `{owner}-{project}`, `{owner}-{repo}`, `{project}`, with `-staging`-style suffixes), creates the site or project or links one you already have, writes `netlify.toml` for Netlify, and offers to commit the setup files.
 - **🔗 Links existing sites**: suggested names that already exist in your teams are found and offered, so moving a repo off the old GitHub action doesn't create a duplicate site.
 - **🔒 Tokens never touch the project**: they're encrypted (Argon2id + XChaCha20-Poly1305) in your user data directory, behind one password with a hint. A token is saved once and reused by as many configurations as you like.
 - **⏱️ Unlock once per terminal**: the password is cached for 15 minutes, only in the terminal you typed it in.
-- **🤖 Same command in CI**: set `NETLIFY_AUTH_TOKEN` and run `deployer deploy`. Pull requests get `pr-<n>` preview aliases, and GitHub step outputs and a job summary are written.
-- **📦 Your netlify-cli, your build**: deploys run the project's own `node_modules/.bin/netlify`, so `netlify.toml`, build plugins and the Next.js runtime behave exactly as on Netlify.
+- **🤖 Same command in CI**: set the platform's token (`NETLIFY_AUTH_TOKEN`, `VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN`) and run `deployer deploy`, or use the GitHub Action. Pull requests get `pr-<n>` preview aliases on every platform, and GitHub step outputs and a job summary are written.
+- **📦 Your CLI, your build**: deploys run the project's own `node_modules/.bin/netlify`, `vercel` or `wrangler`, so builds behave exactly as on the platform, with the version pinned in your lockfile.
 - **📝 Clean deploys**: before a local deploy it offers to commit uncommitted changes, then asks for a deploy message (defaulting to the last commit's).
 - **🧩 Several targets per project**: `production`, `staging`, `preview-eu`… each with its own site, token and production branch.
 - **🚀 Single binary**: pure Go, for macOS, Linux and Windows.
@@ -110,7 +111,7 @@ go build -o deployer . && sudo mv deployer /usr/local/bin/
 
 | What | Where | Committed? |
 | :-- | :-- | :-- |
-| Configurations (site, team, build, production branch) | `deployer.json` in the project | ✅ yes |
+| Configurations (platform, site or project, team, build, production branch) | `deployer.json` in the project | ✅ yes |
 | Netlify build settings | `netlify.toml` (created if missing, never overwritten) | ✅ yes |
 | Encrypted tokens, and which token each configuration uses on this machine | `tokens.json` in your user data directory¹ | ❌ never in a project |
 | Cached unlock | the deployer agent's memory, per terminal | ❌ |
@@ -124,7 +125,7 @@ Configurations are keyed by a ULID, so the token store can remember "this config
 ## 🚢 Deploying
 
 ```bash
-deployer deploy [configuration] [flags] [-- extra netlify deploy args]
+deployer deploy [configuration] [flags] [-- extra platform CLI args]
 ```
 
 **Which configuration**: the one you name (by name or ID), else the default (`deployer default <name>`), else the only one, else you're asked.
@@ -137,9 +138,9 @@ deployer deploy [configuration] [flags] [-- extra netlify deploy args]
 | `always` | every deploy goes to production |
 | `never` | previews only |
 
-Before a local deploy, deployer offers to commit uncommitted changes (netlify-cli deploys the working directory, so they'd be included otherwise), asks for the deploy message (default: the last commit subject), and asks before a production deploy. `--yes` skips all three questions; `-m` sets the message. In CI none of this is asked. Previews get an alias: `--alias`, else `pr-<number>` in a pull request, else the branch name (`<alias>--<site>.netlify.app`).
+Before a local deploy, deployer offers to commit uncommitted changes (the platform CLIs deploy the working directory, so they'd be included otherwise), asks for the deploy message (default: the last commit subject), and asks before a production deploy. `--yes` skips all three questions; `-m` sets the message. In CI none of this is asked. Previews get an alias: `--alias`, else `pr-<number>` in a pull request, else the branch name: `<alias>--<site>.netlify.app` on Netlify, `<project>-<alias>.vercel.app` on Vercel, `<alias>.<project>.pages.dev` on Pages, `<alias>-<worker>.<subdomain>.workers.dev` on Workers.
 
-**How**: deployer runs `netlify deploy --site <id> --json [--prod|--alias …] [--build] …` with the project's own netlify-cli (found in `node_modules/.bin`, walking up to the repo root for monorepos; a global one is used with a warning). In CI the deploy message defaults to the PR title or the last commit subject.
+**How**: deployer runs the platform's CLI from the project (found in `node_modules/.bin`, walking up to the repo root for monorepos; a global one is used with a warning): `netlify deploy --json …`, `vercel deploy --json [--prebuilt] [--prod]`, `wrangler pages deploy …`, `wrangler deploy` / `wrangler versions upload --preview-alias …` (or `opennextjs-cloudflare deploy` / `upload`). Details per platform: [docs/platforms.md](docs/platforms.md). In CI the deploy message defaults to the PR title or the last commit subject.
 
 ```bash
 deployer deploy staging --preview --alias demo -m "Client demo"
@@ -155,7 +156,7 @@ deployer deploy production -- --skip-functions-cache
 The token for a deploy comes from, in order:
 
 1. `--prompt-for-token` / `-P`: you type one now and it isn't saved
-2. `NETLIFY_AUTH_TOKEN`, if set (CI)
+2. the platform's variable (`NETLIFY_AUTH_TOKEN`, `VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN`), else `DEPLOYER_TOKEN`, if set (CI)
 3. the token saved for this configuration on this machine (asks for your password, then cached for 15 minutes in this terminal)
 4. otherwise you're asked to pick a saved token or enter a new one, and it's saved for next time
 
@@ -174,7 +175,7 @@ deployer unlock / deployer lock      # cache or forget the unlock for this termi
 
 ### GitHub Action (recommended for GitHub)
 
-Add `NETLIFY_AUTH_TOKEN` as a repository secret and use the Deployer action in the job that installs your dependencies. It downloads the right binary for the runner (Linux/macOS/Windows, x64/ARM64), verifies its SHA-256 checksum and build provenance, adds `deployer` to `PATH`, and deploys:
+Add your platform's token as a repository secret (here `NETLIFY_AUTH_TOKEN`; for Vercel `VERCEL_TOKEN`, for Cloudflare `CLOUDFLARE_API_TOKEN`) and use the Deployer action in the job that installs your dependencies. It downloads the right binary for the runner (Linux/macOS/Windows, x64/ARM64), verifies its SHA-256 checksum and build provenance, adds `deployer` to `PATH`, and deploys:
 
 ```yaml
 name: Deploy
@@ -211,13 +212,13 @@ jobs:
 
 | Input | Default | Description |
 |---|---|---|
-| `auth-token` | — | Platform token (from a secret). Required unless `command: install`. |
+| `auth-token` | — | The configuration's platform token (from a secret). Required unless `command: install`. |
 | `configuration` | default | Configuration name or ID from `deployer.json`. |
 | `production` | `auto` | `auto` (production branch → production, else preview; PRs always preview), `true` or `false`. |
 | `alias` | `pr-<n>` / branch | Preview alias. |
 | `message` | PR title / last commit | Deploy message. |
 | `working-directory` | `.` | Where `deployer.json` is. |
-| `args` | — | Extra `deployer deploy` arguments (`-- …` passes them to `netlify deploy`). |
+| `args` | — | Extra `deployer deploy` arguments (`-- …` passes them to the platform's deploy command). |
 | `command` | `deploy` | `deploy`, or `install` to only put `deployer` on `PATH`. |
 | `version` | pinned tag | Deployer release to install, e.g. `v0.1.0` or `latest`. |
 | `verify-provenance` | `true` | Check the binary's GitHub build attestation (needs `gh`, present on GitHub runners). |
@@ -226,7 +227,7 @@ Outputs: `url`, `deploy-url`, `permalink`, `deploy-id`, `logs-url`, `site-id`, `
 
 ### Other CI systems
 
-Install the binary and run `deployer deploy` with the token in `NETLIFY_AUTH_TOKEN` (or `DEPLOYER_TOKEN`). With `CI=true` deployer never prompts.
+Install the binary and run `deployer deploy` with the token in the platform's variable (`NETLIFY_AUTH_TOKEN`, `VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN`) or `DEPLOYER_TOKEN`. With `CI=true` deployer never prompts.
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/MayR-Labs/deployer-go/main/install.sh | INSTALL_DIR="$HOME/.local/bin" bash
@@ -260,7 +261,7 @@ Full reference: [docs/commands.md](docs/commands.md).
 - Tokens are encrypted with a random store key; the store key is wrapped by your password through Argon2id (64 MiB, t=3, p=4). Each token is bound to its ID, so swapping ciphertexts inside the file fails to decrypt.
 - `deployer.json` holds no secrets; `tokens.json` is written with `0600` permissions.
 - Unlocks are cached by a background agent only for the terminal session you typed the password in. Processes without a terminal (AI agents, editors, background jobs) always get "locked".
-- Tokens are passed to netlify-cli through its environment, never on the command line.
+- Tokens are passed to the platform CLIs through their environment, never on the command line.
 
 Details and threat model: [docs/security.md](docs/security.md).
 
@@ -274,7 +275,7 @@ go test -race ./...
 gofmt -l . && go vet ./...
 ```
 
-`DEPLOYER_HOME` points the token store somewhere else, and `DEPLOYER_NETLIFY_API_URL` points the Netlify client at a fake API, which is handy for end-to-end tests. See [.github/copilot-instructions.md](.github/copilot-instructions.md) for the architecture and rules.
+`DEPLOYER_HOME` points the token store somewhere else, and `DEPLOYER_NETLIFY_API_URL`, `DEPLOYER_VERCEL_API_URL` and `DEPLOYER_CLOUDFLARE_API_URL` point the API clients at a fake API, which is handy for end-to-end tests. See [.github/copilot-instructions.md](.github/copilot-instructions.md) for the architecture and rules.
 
 ---
 

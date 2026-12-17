@@ -5,18 +5,20 @@ import (
 	"fmt"
 
 	"github.com/MayR-Labs/deployer-go/internal/ci"
+	"github.com/MayR-Labs/deployer-go/internal/cloudflare"
 	"github.com/MayR-Labs/deployer-go/internal/config"
 	"github.com/MayR-Labs/deployer-go/internal/netlify"
 	"github.com/MayR-Labs/deployer-go/internal/project"
+	"github.com/MayR-Labs/deployer-go/internal/vercel"
 )
 
-// platform is everything deployer needs from a hosting platform. Keep it
-// small until a second platform shows what is really shared.
+// platform is everything deployer needs from a hosting platform
 type platform struct {
 	ID        string
 	Name      string
 	TokenEnv  string // env var that supplies a token (CI)
 	TokenHelp string // where to create a token
+	Summary   string // shown next to the name when choosing a platform
 
 	// Setup prepares the project right after the platform is chosen
 	// (e.g. installs the platform's CLI)
@@ -60,13 +62,38 @@ var platforms = []*platform{
 	{
 		ID:        "netlify",
 		Name:      "Netlify",
+		Summary:   "deployed with netlify-cli",
 		TokenEnv:  netlify.TokenEnvVar,
 		TokenHelp: netlify.TokenHelpURL,
-		Setup:     netlifySetup,
+		Setup:     netlifyCLI.setup,
 		Verify:    netlifyVerify,
 		Configure: netlifyConfigure,
 		Deploy:    netlifyDeploy,
 		Describe:  netlifyDescribe,
+	},
+	{
+		ID:        "vercel",
+		Name:      "Vercel",
+		Summary:   "deployed with the vercel CLI",
+		TokenEnv:  vercel.TokenEnvVar,
+		TokenHelp: vercel.TokenHelpURL,
+		Setup:     vercelCLI.setup,
+		Verify:    vercelVerify,
+		Configure: vercelConfigure,
+		Deploy:    vercelDeploy,
+		Describe:  vercelDescribe,
+	},
+	{
+		ID:        "cloudflare",
+		Name:      "Cloudflare",
+		Summary:   "Pages or Workers, deployed with wrangler",
+		TokenEnv:  cloudflare.TokenEnvVar,
+		TokenHelp: cloudflare.TokenHelpURL,
+		Setup:     wranglerCLI.setup,
+		Verify:    cloudflareVerify,
+		Configure: cloudflareConfigure,
+		Deploy:    cloudflareDeploy,
+		Describe:  cloudflareDescribe,
 	},
 }
 
@@ -77,4 +104,12 @@ func platformByID(id string) (*platform, error) {
 		}
 	}
 	return nil, fmt.Errorf("unsupported platform %q", id)
+}
+
+// tokenEnvFor names the env var that supplies a token for a platform ID
+func tokenEnvFor(id string) string {
+	if p, err := platformByID(id); err == nil {
+		return p.TokenEnv
+	}
+	return TokenEnvVar
 }

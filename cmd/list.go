@@ -39,16 +39,14 @@ var listCmd = &cobra.Command{
 			if e.ID == f.Default {
 				mark = "★"
 			}
-			prod := "-"
-			if e.Netlify != nil {
-				prod = e.Netlify.Deploy.ProductionMode()
-				if prod == config.ProductionAuto {
-					prod = "from " + e.Netlify.Deploy.Branch()
-				}
+			d := e.DeploySettings()
+			prod := d.ProductionMode()
+			if prod == config.ProductionAuto {
+				prod = "from " + d.Branch()
 			}
 			tok := boundToken(s, e.ID)
 			if tok == "" {
-				tok = "none (asks, or $NETLIFY_AUTH_TOKEN)"
+				tok = "none (asks, or $" + tokenEnvFor(e.Platform) + ")"
 			}
 			fmt.Fprintf(w, "%s %s\t%s\t%s\t%s\t%s\n", mark, e.Name, describe(e.Configuration), prod, tok, e.ID)
 		}

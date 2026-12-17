@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Vercel**: `deployer init` / `add` creates or links a project (suggested names,
+  existing projects found), installs the `vercel` CLI, and asks whether to build
+  remotely or locally (`--prebuilt`, with `vercel pull` + `vercel build`).
+  Deploys run `vercel deploy --json`; previews get a stable
+  `<project>-<alias>.vercel.app` alias (`pr-<n>` in pull requests). Token from
+  `VERCEL_TOKEN`.
+- **Cloudflare Pages and Workers**: create or link a Pages project, or pick a
+  Worker; install `wrangler`. Pages deploys run `wrangler pages deploy` (previews
+  on `<alias>.<project>.pages.dev`); Workers run `wrangler deploy`, with previews
+  from `wrangler versions upload --preview-alias`. Next.js deploys through OpenNext
+  (`opennextjs-cloudflare build`, then `deploy` / `upload`). A build command runs
+  before each deploy. Token from `CLOUDFLARE_API_TOKEN`.
+- `deploy --json` reports the platform.
+
+### Changed
+
+- The GitHub Action accepts `VERCEL_TOKEN` / `CLOUDFLARE_API_TOKEN` as well as
+  `NETLIFY_AUTH_TOKEN` and `auth-token`.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

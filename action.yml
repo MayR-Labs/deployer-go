@@ -1,5 +1,5 @@
 name: 'Deployer'
-description: 'Install Deployer and deploy a configuration from deployer.json (Netlify), with preview aliases for pull requests'
+description: 'Install Deployer and deploy a configuration from deployer.json to Netlify, Vercel or Cloudflare, with preview aliases for pull requests'
 author: 'MayR Labs'
 branding:
   icon: 'upload-cloud'
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   auth-token:
-    description: 'Platform auth token (e.g. a Netlify personal access token). Pass it from a secret, e.g. secrets.NETLIFY_AUTH_TOKEN. Required unless command is "install".'
+    description: 'Token for the configuration''s platform (a Netlify personal access token, Vercel token or Cloudflare API token). Pass it from a secret, e.g. secrets.NETLIFY_AUTH_TOKEN. Required unless command is "install" or the platform''s own variable is set.'
     required: false
   configuration:
     description: 'Configuration to deploy, by name or ID. Defaults to the default configuration in deployer.json (or the only one).'
@@ -34,7 +34,7 @@ inputs:
     required: false
     default: '.'
   args:
-    description: 'Extra arguments appended to `deployer deploy` (use "-- <args>" to pass arguments to netlify deploy).'
+    description: 'Extra arguments appended to `deployer deploy` (use "-- <args>" to pass arguments to the platform''s deploy command).'
     required: false
     default: ''
   version:
@@ -211,9 +211,9 @@ runs:
         if [ "$D_COMMAND" != "deploy" ]; then
           echo "::error::Unknown command '$D_COMMAND' (expected deploy or install)"; exit 1
         fi
-        if [ -z "${DEPLOYER_TOKEN:-}" ] && [ -z "${NETLIFY_AUTH_TOKEN:-}" ]; then
+        if [ -z "${DEPLOYER_TOKEN:-}" ] && [ -z "${NETLIFY_AUTH_TOKEN:-}" ] && [ -z "${VERCEL_TOKEN:-}" ] && [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
           # (No expression syntax in this file's strings: GitHub would evaluate it.)
-          echo "::error::The 'auth-token' input is required to deploy. Pass it from a repository secret such as NETLIFY_AUTH_TOKEN."
+          echo "::error::The 'auth-token' input is required to deploy. Pass it from a repository secret such as NETLIFY_AUTH_TOKEN, VERCEL_TOKEN or CLOUDFLARE_API_TOKEN."
           exit 1
         fi
         [ -n "${DEPLOYER_TOKEN:-}" ] && echo "::add-mask::${DEPLOYER_TOKEN}"

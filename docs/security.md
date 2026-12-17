@@ -37,10 +37,12 @@ On Windows there is no agent: every command asks for the password.
 
 ## Tokens in use
 
-- Tokens are passed to netlify-cli in its environment (`NETLIFY_AUTH_TOKEN`), never
-  as command-line arguments, which other users can see in the process list.
-- An inherited `NETLIFY_AUTH_TOKEN` / `NETLIFY_SITE_ID` is replaced, so a deploy
-  never goes to a site other than the configuration's.
+- Tokens are passed to the platform CLIs in their environment (`NETLIFY_AUTH_TOKEN`,
+  `VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN`), never as command-line arguments, which
+  other users can see in the process list.
+- Inherited target variables are replaced (`NETLIFY_SITE_ID`, `VERCEL_ORG_ID` /
+  `VERCEL_PROJECT_ID`, `CLOUDFLARE_ACCOUNT_ID`), so a deploy never goes to a site
+  or project other than the configuration's.
 - `-P` tokens are used once and never written anywhere.
 
 ## Limits
@@ -48,7 +50,8 @@ On Windows there is no agent: every command asks for the password.
 - Anyone who can run code as you while the store is unlocked in your terminal can
   use the tokens. `deployer lock` ends the unlock early.
 - Netlify personal access tokens can't be scoped to one site: a leaked token
-  reaches every team you belong to. Prefer tokens with an expiry date, and rotate
+  reaches every team you belong to. Vercel tokens can be scoped to a team, and
+  Cloudflare API tokens to an account and permission set: prefer the narrowest. Prefer tokens with an expiry date, and rotate
   with `deployer tokens rotate`.
 - `DEPLOYER_PASSWORD` exists for scripts. Putting it in a shell profile defeats the
   encryption; in CI, pass the platform token itself instead.

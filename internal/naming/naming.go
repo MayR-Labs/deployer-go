@@ -1,6 +1,6 @@
-// Package naming builds site-name suggestions. Netlify site names are
-// globally unique DNS labels: lowercase letters, digits and hyphens, at most
-// 63 characters.
+// Package naming builds site and project name suggestions. Names are DNS
+// labels: lowercase letters, digits and hyphens, at most 63 characters (some
+// platforms allow fewer; see Inputs.MaxLen).
 package naming
 
 import (
@@ -33,8 +33,9 @@ type Inputs struct {
 	Owner   string   // repository owner or package scope
 	Repo    string   // repository name
 	Project string   // package.json name or folder name
-	Teams   []string // Netlify team slugs the token can create sites in
+	Teams   []string // team or account slugs the token can create sites in
 	Suffix  string   // e.g. "staging" for a non-production configuration
+	MaxLen  int      // longest name the platform allows; 0 means MaxLength
 }
 
 // Suggestion is a proposed site name and how it was built
@@ -50,6 +51,10 @@ func Suggest(in Inputs) []Suggestion {
 	owner := Slug(in.Owner)
 	repo := Slug(in.Repo)
 	suffix := Slug(in.Suffix)
+	maxLen := in.MaxLen
+	if maxLen <= 0 || maxLen > MaxLength {
+		maxLen = MaxLength
+	}
 
 	var out []Suggestion
 	seen := map[string]bool{}
@@ -62,7 +67,7 @@ func Suggest(in Inputs) []Suggestion {
 			kept = append(kept, p)
 		}
 		withSuffix := func(name, pat string) {
-			name = Slug(name)
+			name = truncate(Slug(name), maxLen)
 			if name == "" || seen[name] {
 				return
 			}
@@ -71,7 +76,7 @@ func Suggest(in Inputs) []Suggestion {
 		}
 		base := strings.Join(kept, "-")
 		if suffix != "" {
-			withSuffix(fitWithSuffix(base, suffix), pattern+"-{suffix}")
+			withSuffix(fitWithSuffix(base, suffix, maxLen), pattern+"-{suffix}")
 		} else {
 			withSuffix(base, pattern)
 		}
@@ -88,11 +93,18 @@ func Suggest(in Inputs) []Suggestion {
 	return out
 }
 
-// fitWithSuffix trims base so base-suffix fits in MaxLength
-func fitWithSuffix(base, suffix string) string {
-	room := MaxLength - len(suffix) - 1
+func truncate(s string, n int) string {
+	if len(s) > n {
+		s = strings.TrimRight(s[:n], "-")
+	}
+	return s
+}
+
+// fitWithSuffix trims base so base-suffix fits in maxLen
+func fitWithSuffix(base, suffix string, maxLen int) string {
+	room := maxLen - len(suffix) - 1
 	if room < 1 {
-		return Slug(suffix)
+		return truncate(Slug(suffix), maxLen)
 	}
 	if len(base) > room {
 		base = strings.TrimRight(base[:room], "-")
