@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- **JSON Schema for `deployer.json`** (`schema/deployer.schema.json`). New and
+  saved files get a `"$schema"` key, so editors offer completion and flag
+  mistakes.
+- **`deployer config validate [path]`**: checks `deployer.json` against the
+  current format and warns when a platform CLI isn't installed; `--fix` adds
+  the `"$schema"` key. `deployer config schema` prints the schema URL.
+- Token prompts now say which permissions to grant: the Cloudflare API token
+  permissions wrangler needs, and the scope to pick for Vercel and Netlify.
+
+### Fixed
+
+- Installing a platform CLI with pnpm no longer gives up when pnpm blocks a
+  dependency's build script (`ERR_PNPM_IGNORED_BUILDS`, e.g. `workerd` for
+  wrangler): deployer offers to run `pnpm approve-builds <packages>`.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

@@ -63,7 +63,7 @@ var tokensAddCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		plain("Create a personal access token at %s", p.TokenHelp)
+		tokenHelp(p, "")
 		v, owner, err := askVerifiedToken(ctx, p)
 		if err != nil {
 			return err
@@ -120,7 +120,7 @@ var tokensRotateCmd = &cobra.Command{
 			return err
 		}
 		defer crypto.Zero(key)
-		plain("Create a new personal access token at %s", p.TokenHelp)
+		tokenHelp(p, "new ")
 		v, owner, err := askVerifiedToken(ctx, p)
 		if err != nil {
 			return err

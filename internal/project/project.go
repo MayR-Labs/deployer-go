@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -171,6 +172,54 @@ func Run(dir string, argv []string) error {
 		return fmt.Errorf("%s failed: %w", strings.Join(argv, " "), err)
 	}
 	return nil
+}
+
+// RunCapture is Run that also returns what the command printed (its
+// stdout and stderr, still streamed to the terminal), so callers can
+// inspect a failure
+func RunCapture(dir string, argv []string) (string, error) {
+	if _, err := exec.LookPath(argv[0]); err != nil {
+		return "", fmt.Errorf("%s isn't installed or isn't on PATH", argv[0])
+	}
+	var buf bytes.Buffer
+	w := io.MultiWriter(os.Stderr, &buf)
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = dir
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = w
+	cmd.Stderr = w
+	if err := cmd.Run(); err != nil {
+		return buf.String(), fmt.Errorf("%s failed: %w", strings.Join(argv, " "), err)
+	}
+	return buf.String(), nil
+}
+
+// ignoredBuildsRe matches pnpm's "Ignored build scripts: a@1.0.0, b@2.0.0"
+var ignoredBuildsRe = regexp.MustCompile(`Ignored build scripts:\s*([^\n]+)`)
+
+// IgnoredBuilds returns the packages whose build scripts pnpm refused to
+// run, from pnpm's output (names without versions), or nil
+func IgnoredBuilds(output string) []string {
+	m := ignoredBuildsRe.FindStringSubmatch(output)
+	if m == nil {
+		return nil
+	}
+	var pkgs []string
+	for _, f := range strings.Split(m[1], ",") {
+		f = strings.Trim(strings.TrimSpace(f), ".")
+		if f == "" {
+			continue
+		}
+		// strip the version, keeping a scope's leading @
+		if i := strings.LastIndex(f, "@"); i > 0 {
+			f = f[:i]
+		}
+		if strings.ContainsAny(f, " \t") {
+			continue
+		}
+		pkgs = append(pkgs, f)
+	}
+	return pkgs
 }
 
 // RunCommand is how to run a package.json script with this package manager

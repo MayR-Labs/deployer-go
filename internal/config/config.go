@@ -20,6 +20,10 @@ import (
 // FileName is the project file deployer looks for
 const FileName = "deployer.json"
 
+// SchemaURL is the JSON Schema for deployer.json, written into the file's
+// "$schema" key so editors offer completion and checks
+const SchemaURL = "https://raw.githubusercontent.com/MayR-Labs/deployer-go/main/schema/deployer.schema.json"
+
 // CurrentVersion is the deployer.json format version this build writes
 const CurrentVersion = 1
 
@@ -48,6 +52,7 @@ var ErrNotFound = errors.New("no " + FileName + " found here or in any parent di
 
 // File is a parsed deployer.json
 type File struct {
+	Schema         string                    `json:"$schema,omitempty"`
 	Version        int                       `json:"version"`
 	Default        string                    `json:"default,omitempty"`
 	Configurations map[string]*Configuration `json:"configurations"`
@@ -171,7 +176,7 @@ func (d Deploy) Branch() string {
 
 // New returns an empty file rooted at dir
 func New(dir string) *File {
-	return &File{Version: CurrentVersion, Configurations: map[string]*Configuration{}, Dir: dir}
+	return &File{Schema: SchemaURL, Version: CurrentVersion, Configurations: map[string]*Configuration{}, Dir: dir}
 }
 
 // Find looks for deployer.json in dir and its parents
@@ -294,6 +299,9 @@ func (f *File) Path() string { return filepath.Join(f.Dir, FileName) }
 func (f *File) Save() error {
 	if f.Version == 0 {
 		f.Version = CurrentVersion
+	}
+	if f.Schema == "" {
+		f.Schema = SchemaURL
 	}
 	if err := f.Validate(); err != nil {
 		return err

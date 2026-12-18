@@ -298,7 +298,7 @@ func pickToken(ctx context.Context, p *platform, configName string, allowOnce bo
 	}
 
 	plain("")
-	plain("Create a personal access token at %s", p.TokenHelp)
+	tokenHelp(p, "")
 	for {
 		v, err := askSecret("🔑 " + p.Name + " auth token")
 		if err != nil {

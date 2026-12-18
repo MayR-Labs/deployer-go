@@ -1,0 +1,117 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/MayR-Labs/deployer-go/main/schema/deployer.schema.json",
+  "title": "deployer.json",
+  "description": "Deploy configurations for deployer (https://github.com/MayR-Labs/deployer-go). Commit this file: it never holds tokens.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "configurations"],
+  "properties": {
+    "$schema": { "type": "string", "description": "This schema's URL, for editor completion" },
+    "version": { "type": "integer", "minimum": 1, "maximum": 1, "description": "Format version" },
+    "default": { "$ref": "#/definitions/ulid", "description": "ID of the configuration `deployer deploy` uses when none is named" },
+    "configurations": {
+      "type": "object",
+      "description": "Deploy configurations, keyed by ULID",
+      "propertyNames": { "$ref": "#/definitions/ulid" },
+      "additionalProperties": { "$ref": "#/definitions/configuration" }
+    }
+  },
+  "definitions": {
+    "ulid": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "configuration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "platform"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Name used on the command line, e.g. production" },
+        "description": { "type": "string" },
+        "platform": { "enum": ["netlify", "vercel", "cloudflare"] },
+        "netlify": { "$ref": "#/definitions/netlify" },
+        "vercel": { "$ref": "#/definitions/vercel" },
+        "cloudflare": { "$ref": "#/definitions/cloudflare" }
+      },
+      "allOf": [
+        { "if": { "properties": { "platform": { "const": "netlify" } } }, "then": { "required": ["netlify"] } },
+        { "if": { "properties": { "platform": { "const": "vercel" } } }, "then": { "required": ["vercel"] } },
+        { "if": { "properties": { "platform": { "const": "cloudflare" } } }, "then": { "required": ["cloudflare"] } }
+      ]
+    },
+    "deploy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Production vs preview deploys",
+      "properties": {
+        "production": { "enum": ["auto", "always", "never"], "default": "auto", "description": "auto: production when deploying productionBranch; always; never (previews only)" },
+        "productionBranch": { "type": "string", "default": "main" }
+      }
+    },
+    "idName": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": { "id": { "type": "string", "minLength": 1 }, "name": { "type": "string" } }
+    },
+    "netlify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["site", "build", "deploy"],
+      "properties": {
+        "team": { "type": "string" },
+        "site": { "$ref": "#/definitions/idName" },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["netlifyBuild"],
+          "properties": {
+            "netlifyBuild": { "type": "boolean", "description": "Build with `netlify build` before deploying" },
+            "publishDir": { "type": "string" },
+            "functionsDir": { "type": "string" },
+            "filter": { "type": "string", "description": "Monorepo package to build" }
+          }
+        },
+        "deploy": { "$ref": "#/definitions/deploy" }
+      }
+    },
+    "vercel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orgId", "project", "build", "deploy"],
+      "properties": {
+        "team": { "type": "string", "description": "Team slug, for display" },
+        "orgId": { "type": "string", "minLength": 1, "description": "Team ID, or user ID for a personal account" },
+        "project": { "$ref": "#/definitions/idName" },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["prebuilt"],
+          "properties": { "prebuilt": { "type": "boolean", "description": "Build locally with `vercel build` and upload the output" } }
+        },
+        "deploy": { "$ref": "#/definitions/deploy" }
+      }
+    },
+    "cloudflare": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accountId", "product", "project", "build", "deploy"],
+      "properties": {
+        "account": { "type": "string", "description": "Account name, for display" },
+        "accountId": { "type": "string", "minLength": 1 },
+        "product": { "enum": ["pages", "workers"] },
+        "project": { "type": "string", "minLength": 1, "description": "Pages project or Worker name" },
+        "tool": { "enum": ["wrangler", "opennextjs-cloudflare"] },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "command": { "type": "string", "description": "Build command run before deploying" },
+            "outputDir": { "type": "string", "description": "Required for Pages" }
+          }
+        },
+        "deploy": { "$ref": "#/definitions/deploy" }
+      },
+      "if": { "properties": { "product": { "const": "pages" } } },
+      "then": { "properties": { "build": { "required": ["outputDir"] } } }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,5 +132,21 @@ func TestValidateOtherPlatforms(t *testing.T) {
 		if err := h.Validate(); err == nil {
 			t.Errorf("bad configuration %d validated", i)
 		}
+	}
+}
+
+func TestSchemaFileParses(t *testing.T) {
+	data, err := os.ReadFile("../../schema/deployer.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		ID string `json:"$id"`
+	}
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.Fatalf("schema isn't valid JSON: %v", err)
+	}
+	if s.ID != SchemaURL {
+		t.Fatalf("schema $id %q != SchemaURL %q", s.ID, SchemaURL)
 	}
 }

@@ -71,6 +71,17 @@ token you type instead.
 Configurations, their targets, production mode and the token each uses on this
 machine. ★ marks the default.
 
+### `deployer config validate [path]`
+
+Checks `deployer.json` (here or in a parent directory, or at `path`): known
+keys only, valid IDs and names, and the settings each platform needs. Warns
+when a configuration's platform CLI isn't installed, and exits non-zero when
+the file is invalid. `--fix` adds the `"$schema"` key for editor completion.
+
+### `deployer config schema`
+
+Prints the URL of the JSON Schema for `deployer.json`.
+
 ## Tokens
 
 | Command | Meaning |

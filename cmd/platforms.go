@@ -18,6 +18,8 @@ type platform struct {
 	Name      string
 	TokenEnv  string // env var that supplies a token (CI)
 	TokenHelp string // where to create a token
+	// TokenTips are shown under TokenHelp: which permissions or scope to pick
+	TokenTips []string
 	Summary   string // shown next to the name when choosing a platform
 
 	// Setup prepares the project right after the platform is chosen
@@ -65,6 +67,7 @@ var platforms = []*platform{
 		Summary:   "deployed with netlify-cli",
 		TokenEnv:  netlify.TokenEnvVar,
 		TokenHelp: netlify.TokenHelpURL,
+		TokenTips: []string{"Netlify tokens have no permission scopes: they act as your account. Pick an expiration you're happy to rotate on."},
 		Setup:     netlifyCLI.setup,
 		Verify:    netlifyVerify,
 		Configure: netlifyConfigure,
@@ -77,6 +80,7 @@ var platforms = []*platform{
 		Summary:   "deployed with the vercel CLI",
 		TokenEnv:  vercel.TokenEnvVar,
 		TokenHelp: vercel.TokenHelpURL,
+		TokenTips: []string{"Vercel tokens have no permission list. Set Scope to the team (or personal account) that owns the project, and pick an expiration."},
 		Setup:     vercelCLI.setup,
 		Verify:    vercelVerify,
 		Configure: vercelConfigure,
@@ -89,6 +93,16 @@ var platforms = []*platform{
 		Summary:   "Pages or Workers, deployed with wrangler",
 		TokenEnv:  cloudflare.TokenEnvVar,
 		TokenHelp: cloudflare.TokenHelpURL,
+		TokenTips: []string{
+			"Use \"Create Custom Token\" (or start from the \"Edit Cloudflare Workers\" template) with these permissions:",
+			"  Account › Cloudflare Pages › Edit",
+			"  Account › Workers Scripts › Edit",
+			"  Account › Account Settings › Read",
+			"  User › User Details › Read",
+			"  User › Memberships › Read",
+			"  Zone › Workers Routes › Edit (only for Workers on a custom domain)",
+			"Account Resources: include the account you deploy to.",
+		},
 		Setup:     wranglerCLI.setup,
 		Verify:    cloudflareVerify,
 		Configure: cloudflareConfigure,
@@ -112,4 +126,12 @@ func tokenEnvFor(id string) string {
 		return p.TokenEnv
 	}
 	return TokenEnvVar
+}
+
+// tokenHelp prints where to create a token for p and what to grant it
+func tokenHelp(p *platform, verb string) {
+	plain("Create a %spersonal access token at %s", verb, p.TokenHelp)
+	for _, t := range p.TokenTips {
+		plain("  %s", t)
+	}
 }

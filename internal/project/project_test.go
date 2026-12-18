@@ -44,3 +44,20 @@ func TestInspectLockfileFallback(t *testing.T) {
 		t.Fatalf("PackageManager = %q", pm)
 	}
 }
+
+func TestIgnoredBuilds(t *testing.T) {
+	out := "Error: ERR_PNPM_IGNORED_BUILDS\n  ╰─▶ Ignored build scripts: workerd@1.20261210.1, @swc/core@1.2.3, esbuild.\n  help: ..."
+	got := IgnoredBuilds(out)
+	want := []string{"workerd", "@swc/core", "esbuild"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+	if IgnoredBuilds("all good") != nil {
+		t.Fatal("expected nil")
+	}
+}

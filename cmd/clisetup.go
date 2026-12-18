@@ -98,7 +98,11 @@ func (n nodeCLI) setup(_ context.Context, cc *configureContext) error {
 		return nil
 	}
 	info("$ %s", strings.Join(o.run, " "))
-	if err := project.Run(dir, o.run); err != nil {
+	out, err := project.RunCapture(dir, o.run)
+	if err != nil && o.dev && pm == "pnpm" {
+		err = approveIgnoredBuilds(dir, out, err)
+	}
+	if err != nil {
 		warn("%v. Install it later with `%s`; setup continues.", err, strings.Join(o.run, " "))
 		return nil
 	}
@@ -106,6 +110,27 @@ func (n nodeCLI) setup(_ context.Context, cc *configureContext) error {
 		cc.Touched = append(cc.Touched, lockfiles...)
 	}
 	success("Installed %s", n.Package)
+	return nil
+}
+
+// approveIgnoredBuilds handles pnpm refusing to run dependencies' build
+// scripts (ERR_PNPM_IGNORED_BUILDS): the packages are installed, but their
+// builds need approving. It offers to approve them and returns nil once
+// they're built, or the original error.
+func approveIgnoredBuilds(dir, output string, installErr error) error {
+	pkgs := project.IgnoredBuilds(output)
+	if len(pkgs) == 0 {
+		return installErr
+	}
+	ok, err := confirmDefault(fmt.Sprintf("pnpm blocked the build scripts of %s. Approve them and run the builds?", strings.Join(pkgs, ", ")), true)
+	if err != nil || !ok {
+		return fmt.Errorf("%w (approve the builds with `pnpm approve-builds`)", installErr)
+	}
+	argv := append([]string{"pnpm", "approve-builds"}, pkgs...)
+	info("$ %s", strings.Join(argv, " "))
+	if err := project.Run(dir, argv); err != nil {
+		return fmt.Errorf("%w (then approving builds: %v; run `pnpm approve-builds` yourself)", installErr, err)
+	}
 	return nil
 }
 
