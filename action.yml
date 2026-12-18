@@ -81,6 +81,9 @@ outputs:
   production:
     description: '"true" for a production deploy, "false" for a preview.'
     value: ${{ steps.deploy.outputs.production }}
+  skipped:
+    description: '"true" when the deploy was skipped because this commit is already live in production (deployed before it was pushed). Pass "--no-skip" in args to always deploy.'
+    value: ${{ steps.deploy.outputs.skipped }}
 
 runs:
   using: 'composite'

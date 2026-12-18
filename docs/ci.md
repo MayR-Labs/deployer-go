@@ -39,7 +39,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Deploy
         id: deploy
-        uses: MayR-Labs/deployer-go@v0.3.0
+        uses: MayR-Labs/deployer-go@v0.4.0
         with:
           auth-token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           configuration: production
@@ -67,16 +67,28 @@ with the URL, permalink, log and commit is added too.
 ### Several configurations
 
 ```yaml
-      - uses: MayR-Labs/deployer-go@v0.3.0
+      - uses: MayR-Labs/deployer-go@v0.4.0
         with:
           auth-token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           configuration: production
-      - uses: MayR-Labs/deployer-go@v0.3.0
+      - uses: MayR-Labs/deployer-go@v0.4.0
         with:
           auth-token: ${{ secrets.NETLIFY_STAGING_TOKEN }}
           configuration: staging
           production: false
 ```
+
+## Deploying locally and in CI
+
+If you run `deployer deploy` on your machine and then push, CI would deploy
+the same commit again. It doesn't: every deploy made from a clean tree (no
+uncommitted changes) carries a `deployer:<commit>` marker in its deploy
+message. Before a production deploy in CI, deployer reads the live production
+deploy from the platform, and when it carries this commit's marker it skips
+the build and deploy, and sets the `skipped` output to `true`.
+
+Deploys with uncommitted changes get no marker, so CI always deploys after
+them. Pass `--no-skip` (in the action: `args: --no-skip`) to always deploy.
 
 ## Differences from `ym-actions/netlify-deploy`
 
@@ -101,7 +113,7 @@ deployer deploy production
 The action and the command are the same; only the secret changes:
 
 ```yaml
-      - uses: MayR-Labs/deployer-go@v0.3.0
+      - uses: MayR-Labs/deployer-go@v0.4.0
         with:
           auth-token: ${{ secrets.VERCEL_TOKEN }}         # or secrets.CLOUDFLARE_API_TOKEN
           configuration: production

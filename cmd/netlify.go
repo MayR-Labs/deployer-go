@@ -343,6 +343,14 @@ func netlifyBuildSettings(cc *configureContext) (*config.Netlify, error) {
 
 // ── Deploy ──────────────────────────────────────────────────────────────────
 
+func netlifyLiveMessage(ctx context.Context, dc *deployContext) (string, error) {
+	site, err := netlify.NewClient(dc.Token).Site(ctx, dc.Entry.Netlify.Site.ID)
+	if err != nil || site.PublishedDeploy == nil {
+		return "", err
+	}
+	return site.PublishedDeploy.Title, nil
+}
+
 func netlifyDeploy(ctx context.Context, dc *deployContext) error {
 	n := dc.Entry.Netlify
 	client := netlify.NewClient(dc.Token)
@@ -359,10 +367,7 @@ func netlifyDeploy(ctx context.Context, dc *deployContext) error {
 	if !production {
 		alias = previewAlias(dc, netlifyMaxAlias)
 	}
-	message := dc.Message
-	if message == "" {
-		message = deployMessage(dc)
-	}
+	message := finalMessage(dc)
 
 	kind, err := announceDeploy(dc, production, reason, site.Name, site.PrimaryURL())
 	if err != nil {

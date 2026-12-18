@@ -137,6 +137,15 @@ func askProductionBranch(cc *configureContext) (string, error) {
 
 // ── Deploy ──────────────────────────────────────────────────────────────────
 
+func vercelLiveMessage(ctx context.Context, dc *deployContext) (string, error) {
+	v := dc.Entry.Vercel
+	d, err := vercel.NewClient(dc.Token).LatestProduction(ctx, v.OrgID, v.Project.ID)
+	if err != nil || d == nil {
+		return "", err
+	}
+	return d.Meta["deployMessage"], nil
+}
+
 func vercelDeploy(ctx context.Context, dc *deployContext) error {
 	v := dc.Entry.Vercel
 	client := vercel.NewClient(dc.Token)
@@ -149,10 +158,7 @@ func vercelDeploy(ctx context.Context, dc *deployContext) error {
 	}
 
 	production, reason := decideProduction(dc, v.Deploy)
-	message := dc.Message
-	if message == "" {
-		message = deployMessage(dc)
-	}
+	message := finalMessage(dc)
 	kind, err := announceDeploy(dc, production, reason, proj.Name, "")
 	if err != nil {
 		return err

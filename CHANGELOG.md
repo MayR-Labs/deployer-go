@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-18
+
+### Added
+
+- **CI skips commits that are already live.** Deploys from a clean tree add a
+  `deployer:<commit>` marker to the deploy message; a production deploy in CI
+  checks the live deploy and skips when it's the same commit (deployed locally
+  before the push). `--no-skip` deploys anyway; the action gets a `skipped`
+  output.
+
+### Fixed
+
+- Cloudflare: a Next.js static export (`output: "export"`) is no longer sent
+  through OpenNext, which can't build it. Setup suggests Pages, or for Workers
+  offers a `wrangler.jsonc` serving `out/` as static assets; deploying an
+  existing OpenNext configuration of a static export fails early with how to
+  fix it.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

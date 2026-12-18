@@ -22,6 +22,7 @@ var (
 	deployPrompt      bool
 	deployYes         bool
 	deployJSON        bool
+	deployNoSkip      bool
 )
 
 var deployCmd = &cobra.Command{
@@ -111,6 +112,14 @@ Arguments after -- go to the platform's deploy command as they are.`,
 			dc.Force = "production"
 		} else if deployPreview {
 			dc.Force = "preview"
+		}
+		dc.Marker = commitMarker(dc)
+		if !deployNoSkip && alreadyLive(ctx, p, dc) {
+			success("Commit %s is already live in production (deployed before it was pushed): skipping. Use --no-skip to deploy anyway.", dc.Marker[len("deployer:"):])
+			if err := ci.SetOutputs([][2]string{{"skipped", "true"}}); err != nil {
+				warn("%v", err)
+			}
+			return nil
 		}
 		return p.Deploy(ctx, dc)
 	},
@@ -230,5 +239,6 @@ func init() {
 	fl.StringVarP(&deployMessageFlag, "message", "m", "", "deploy message (default: asks, suggesting the last commit subject; PR title in CI)")
 	fl.BoolVarP(&deployPrompt, "prompt-for-token", "P", false, "ask for the auth token now and don't save it")
 	fl.BoolVarP(&deployYes, "yes", "y", false, "don't ask anything: deploy as is, with the default message")
+	fl.BoolVar(&deployNoSkip, "no-skip", false, "in CI, deploy even when this commit is already live in production")
 	fl.BoolVar(&deployJSON, "json", false, "print the deploy result as JSON on stdout")
 }

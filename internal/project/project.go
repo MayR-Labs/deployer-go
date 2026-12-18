@@ -222,6 +222,20 @@ func IgnoredBuilds(output string) []string {
 	return pkgs
 }
 
+// nextExportRe matches `output: "export"` in a Next.js config
+var nextExportRe = regexp.MustCompile(`output\s*:\s*["'\x60]export["'\x60]`)
+
+// NextStaticExport reports whether the Next.js app in dir is a static
+// export (output: "export"): plain files in out/, no server
+func NextStaticExport(dir string) bool {
+	for _, n := range []string{"next.config.ts", "next.config.mjs", "next.config.js", "next.config.cjs", "next.config.mts"} {
+		if data, err := os.ReadFile(filepath.Join(dir, n)); err == nil {
+			return nextExportRe.Match(data)
+		}
+	}
+	return false
+}
+
 // RunCommand is how to run a package.json script with this package manager
 func RunCommand(pm, script string) string {
 	switch pm {

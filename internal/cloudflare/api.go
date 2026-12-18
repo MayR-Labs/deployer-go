@@ -121,6 +121,15 @@ type PagesProject struct {
 	Subdomain        string   `json:"subdomain"` // <name>.pages.dev (may differ from the name)
 	ProductionBranch string   `json:"production_branch"`
 	Domains          []string `json:"domains"`
+	// CanonicalDeployment is the live production deployment
+	CanonicalDeployment *struct {
+		Trigger struct {
+			Metadata struct {
+				CommitHash    string `json:"commit_hash"`
+				CommitMessage string `json:"commit_message"`
+			} `json:"metadata"`
+		} `json:"deployment_trigger"`
+	} `json:"canonical_deployment"`
 }
 
 // URL is the project's production URL
@@ -241,6 +250,24 @@ func (c *Client) Workers(ctx context.Context, accountID string) ([]Worker, error
 		return nil, err
 	}
 	return w, nil
+}
+
+// WorkerDeploymentMessage returns the message of a Worker's active
+// deployment ("" if it has none)
+func (c *Client) WorkerDeploymentMessage(ctx context.Context, accountID, name string) (string, error) {
+	var r struct {
+		Deployments []struct {
+			Annotations map[string]string `json:"annotations"`
+		} `json:"deployments"`
+	}
+	_, err := c.call(ctx, http.MethodGet, accountPath(accountID)+"/workers/scripts/"+url.PathEscape(name)+"/deployments", nil, &r)
+	if IsNotFound(err) || (err == nil && len(r.Deployments) == 0) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return r.Deployments[0].Annotations["workers/message"], nil
 }
 
 // WorkersSubdomain returns the account's <subdomain>.workers.dev name, or "" if none

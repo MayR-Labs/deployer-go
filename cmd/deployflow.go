@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,6 +84,49 @@ func previewAlias(dc *deployContext, maxLen int) string {
 		alias = strings.TrimRight(alias[:maxLen], "-")
 	}
 	return alias
+}
+
+// finalMessage is --message or the default message, plus the commit
+// marker for a clean deploy
+func finalMessage(dc *deployContext) string {
+	m := dc.Message
+	if m == "" {
+		m = deployMessage(dc)
+	}
+	if dc.Marker != "" && !strings.Contains(m, dc.Marker) {
+		m += " (" + dc.Marker + ")"
+	}
+	return m
+}
+
+// commitMarker is "deployer:<sha12>" when the deploy is exactly a commit
+// (no uncommitted changes), else ""
+func commitMarker(dc *deployContext) string {
+	if treeDirty(dc) {
+		return ""
+	}
+	sha := commitSHA(dc)
+	if len(sha) < 12 {
+		return ""
+	}
+	return "deployer:" + sha[:12]
+}
+
+// alreadyLive reports whether CI is about to redeploy the commit that is
+// already live in production (e.g. deployed from a laptop before the push)
+func alreadyLive(ctx context.Context, p *platform, dc *deployContext) bool {
+	if !dc.CI.CI || dc.Marker == "" || p.LiveMessage == nil {
+		return false
+	}
+	if prod, _ := decideProduction(dc, dc.Entry.DeploySettings()); !prod {
+		return false
+	}
+	msg, err := p.LiveMessage(ctx, dc)
+	if err != nil {
+		warn("couldn't check the live deploy (%v); deploying", err)
+		return false
+	}
+	return strings.Contains(msg, dc.Marker)
 }
 
 func deployMessage(dc *deployContext) string {

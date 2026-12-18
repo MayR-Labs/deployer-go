@@ -61,3 +61,18 @@ func TestIgnoredBuilds(t *testing.T) {
 		t.Fatal("expected nil")
 	}
 }
+
+func TestNextStaticExport(t *testing.T) {
+	dir := t.TempDir()
+	if NextStaticExport(dir) {
+		t.Fatal("no config: want false")
+	}
+	os.WriteFile(filepath.Join(dir, "next.config.ts"), []byte("const c = {\n  output: \"export\",\n}"), 0o644)
+	if !NextStaticExport(dir) {
+		t.Fatal("output export: want true")
+	}
+	os.WriteFile(filepath.Join(dir, "next.config.ts"), []byte("const c = { output: 'standalone' }"), 0o644)
+	if NextStaticExport(dir) {
+		t.Fatal("standalone: want false")
+	}
+}

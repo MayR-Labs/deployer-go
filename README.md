@@ -202,7 +202,7 @@ jobs:
 
       - name: Deploy
         id: deploy
-        uses: MayR-Labs/deployer-go@v0.3.0
+        uses: MayR-Labs/deployer-go@v0.4.0
         with:
           auth-token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           configuration: production
@@ -220,7 +220,7 @@ jobs:
 | `working-directory` | `.` | Where `deployer.json` is. |
 | `args` | — | Extra `deployer deploy` arguments (`-- …` passes them to the platform's deploy command). |
 | `command` | `deploy` | `deploy`, or `install` to only put `deployer` on `PATH`. |
-| `version` | pinned tag | Deployer release to install, e.g. `v0.3.0` or `latest`. |
+| `version` | pinned tag | Deployer release to install, e.g. `v0.4.0` or `latest`. |
 | `verify-provenance` | `true` | Check the binary's GitHub build attestation (needs `gh`, present on GitHub runners). |
 
 Outputs: `url`, `deploy-url`, `permalink`, `deploy-id`, `logs-url`, `site-id`, `site-name`, `production`, `version`, `path`. A job summary is added too.

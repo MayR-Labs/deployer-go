@@ -35,3 +35,20 @@ func TestWorkerAlias(t *testing.T) {
 		t.Fatalf("workerAlias too long: %q", got)
 	}
 }
+
+func TestFinalMessageMarker(t *testing.T) {
+	dc := &deployContext{Message: "Ship it", Marker: "deployer:0123456789ab"}
+	m := finalMessage(dc)
+	if m != "Ship it (deployer:0123456789ab)" {
+		t.Fatalf("got %q", m)
+	}
+	dc.Message = m
+	if finalMessage(dc) != dc.Message {
+		t.Fatal("marker added twice")
+	}
+	dc.Marker = ""
+	dc.Message = "Dirty"
+	if finalMessage(dc) != "Dirty" {
+		t.Fatal("no marker expected for a dirty tree")
+	}
+}

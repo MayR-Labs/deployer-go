@@ -96,14 +96,15 @@ type Project struct {
 
 // Deployment is what GET /v13/deployments returns (the fields deployer uses)
 type Deployment struct {
-	ID           string   `json:"id"`
-	URL          string   `json:"url"` // host name, no scheme
-	Name         string   `json:"name"`
-	Target       string   `json:"target"` // "production" or "" / "preview"
-	Alias        []string `json:"alias"`
-	InspectorURL string   `json:"inspectorUrl"`
-	ProjectID    string   `json:"projectId"`
-	ReadyState   string   `json:"readyState"`
+	ID           string            `json:"id"`
+	URL          string            `json:"url"` // host name, no scheme
+	Name         string            `json:"name"`
+	Target       string            `json:"target"` // "production" or "" / "preview"
+	Alias        []string          `json:"alias"`
+	InspectorURL string            `json:"inspectorUrl"`
+	ProjectID    string            `json:"projectId"`
+	ReadyState   string            `json:"readyState"`
+	Meta         map[string]string `json:"meta"`
 }
 
 func teamQuery(teamID string) url.Values {
@@ -231,6 +232,26 @@ func (c *Client) Deployment(ctx context.Context, teamID, idOrURL string) (*Deplo
 		return nil, err
 	}
 	return &d, nil
+}
+
+// LatestProduction returns the project's newest ready production
+// deployment, or nil if it has none
+func (c *Client) LatestProduction(ctx context.Context, teamID, projectID string) (*Deployment, error) {
+	q := teamQuery(teamID)
+	q.Set("projectId", projectID)
+	q.Set("target", "production")
+	q.Set("state", "READY")
+	q.Set("limit", "1")
+	var out struct {
+		Deployments []Deployment `json:"deployments"`
+	}
+	if err := c.api.Do(ctx, http.MethodGet, withQuery("/v6/deployments", q), nil, &out); err != nil {
+		return nil, err
+	}
+	if len(out.Deployments) == 0 {
+		return nil, nil
+	}
+	return &out.Deployments[0], nil
 }
 
 // AssignAlias points alias (a host name, e.g. app-pr-42.vercel.app) at a deployment

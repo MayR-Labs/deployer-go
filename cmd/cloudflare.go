@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/MayR-Labs/deployer-go/internal/cloudflare"
 	"github.com/MayR-Labs/deployer-go/internal/config"
@@ -82,12 +83,15 @@ func cloudflareConfigure(ctx context.Context, cc *configureContext, c *config.Co
 	}
 
 	nextjs := cc.Project.Framework == "nextjs"
+	staticExport := nextjs && project.NextStaticExport(cc.File.Dir)
 	def := 0
-	if nextjs {
+	if nextjs && !staticExport {
 		def = 1
 	}
 	plain("")
-	if nextjs {
+	if staticExport {
+		info(`Detected a Next.js static export (output: "export"): it deploys as plain files from out/, no OpenNext needed. Pages is the simplest fit.`)
+	} else if nextjs {
 		info("Detected Next.js: Cloudflare runs it on Workers through the OpenNext adapter (@opennextjs/cloudflare).")
 	}
 	product, err := choose("Deploy to", []string{
@@ -232,7 +236,14 @@ func cloudflareWorkers(ctx context.Context, cc *configureContext, client *cloudf
 	dir := cc.File.Dir
 	tool := cloudflare.ToolWrangler
 	buildDef := project.RunCommand(pm, "build")
-	if cc.Project.Framework == "nextjs" || project.HasDependency(dir, "@opennextjs/cloudflare") {
+	staticExport := cc.Project.Framework == "nextjs" && project.NextStaticExport(dir)
+	if staticExport {
+		if !hasWranglerConfig(dir) {
+			if err := writeStaticWranglerConfig(cc, t.Name, "out"); err != nil {
+				warn("could not write wrangler.jsonc: %v", err)
+			}
+		}
+	} else if cc.Project.Framework == "nextjs" || project.HasDependency(dir, "@opennextjs/cloudflare") {
 		useOpenNext, err := confirmDefault("Deploy with OpenNext (opennextjs-cloudflare build, then deploy / upload)?", true)
 		if err != nil {
 			return err
@@ -267,6 +278,34 @@ func cloudflareWorkers(ctx context.Context, cc *configureContext, client *cloudf
 	return nil
 }
 
+// writeStaticWranglerConfig offers to create a wrangler.jsonc that serves
+// assetsDir as a static-assets Worker
+func writeStaticWranglerConfig(cc *configureContext, name, assetsDir string) error {
+	ok, err := confirmDefault(fmt.Sprintf("No wrangler config found. Create wrangler.jsonc serving ./%s as static assets?", assetsDir), true)
+	if err != nil || !ok {
+		if err == nil {
+			warn("wrangler deploy needs a wrangler config with assets.directory set to ./%s", assetsDir)
+		}
+		return err
+	}
+	body := fmt.Sprintf(`{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": %q,
+  "compatibility_date": %q,
+  "assets": {
+    "directory": "./%s",
+    "not_found_handling": "404-page"
+  }
+}
+`, name, time.Now().UTC().Format("2006-01-02"), assetsDir)
+	if err := utils.WriteFileAtomic(filepath.Join(cc.File.Dir, "wrangler.jsonc"), []byte(body), 0o644); err != nil {
+		return err
+	}
+	cc.Touched = append(cc.Touched, "wrangler.jsonc")
+	success("Created wrangler.jsonc")
+	return nil
+}
+
 func hasWranglerConfig(dir string) bool {
 	for _, n := range []string{"wrangler.jsonc", "wrangler.json", "wrangler.toml"} {
 		if utils.FileExists(filepath.Join(dir, n)) {
@@ -293,6 +332,19 @@ func defaultOutputDir(framework string) string {
 
 // ── Deploy ──────────────────────────────────────────────────────────────────
 
+func cloudflareLiveMessage(ctx context.Context, dc *deployContext) (string, error) {
+	cf := dc.Entry.Cloudflare
+	client := cloudflare.NewClient(dc.Token)
+	if cf.Product == config.CloudflareWorkers {
+		return client.WorkerDeploymentMessage(ctx, cf.AccountID, cf.Project)
+	}
+	p, err := client.PagesProject(ctx, cf.AccountID, cf.Project)
+	if err != nil || p == nil || p.CanonicalDeployment == nil {
+		return "", err
+	}
+	return p.CanonicalDeployment.Trigger.Metadata.CommitMessage, nil
+}
+
 func cloudflareDeploy(ctx context.Context, dc *deployContext) error {
 	cf := dc.Entry.Cloudflare
 	if cf.Product == config.CloudflarePages {
@@ -316,10 +368,7 @@ func pagesDeploy(ctx context.Context, dc *deployContext, cf *config.Cloudflare) 
 	}
 
 	production, reason := decideProduction(dc, cf.Deploy)
-	message := dc.Message
-	if message == "" {
-		message = deployMessage(dc)
-	}
+	message := finalMessage(dc)
 	// Cloudflare decides production by branch: send its production branch
 	// for production deploys, and anything else for previews
 	prodBranch := proj.ProductionBranch
@@ -380,10 +429,7 @@ const pagesMaxAlias = 28
 
 func workersDeploy(ctx context.Context, dc *deployContext, cf *config.Cloudflare) error {
 	production, reason := decideProduction(dc, cf.Deploy)
-	message := dc.Message
-	if message == "" {
-		message = deployMessage(dc)
-	}
+	message := finalMessage(dc)
 	client := cloudflare.NewClient(dc.Token)
 	sub, _ := client.WorkersSubdomain(ctx, cf.AccountID)
 	prodURL := ""
@@ -398,6 +444,11 @@ func workersDeploy(ctx context.Context, dc *deployContext, cf *config.Cloudflare
 	tool := cf.Tool
 	if tool == "" {
 		tool = cloudflare.ToolWrangler
+	}
+	if tool == cloudflare.ToolOpenNext && project.NextStaticExport(dc.File.Dir) {
+		return errors.New(`this Next.js app is a static export (output: "export" in next.config), which OpenNext can't build. ` +
+			`Deploy out/ as static assets instead: re-run ` + "`deployer add`" + `, or set cloudflare.tool to "wrangler", ` +
+			`build.command to your build script, and point wrangler.jsonc's assets.directory at ./out`)
 	}
 	var found *nodecli.CLI
 	if tool == cloudflare.ToolOpenNext {

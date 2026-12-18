@@ -31,6 +31,9 @@ type platform struct {
 	Configure func(ctx context.Context, cc *configureContext, c *config.Configuration) error
 	// Deploy runs a deploy
 	Deploy func(ctx context.Context, dc *deployContext) error
+	// LiveMessage returns the deploy message of the live production deploy
+	// ("" if none), to tell whether a commit is already deployed
+	LiveMessage func(ctx context.Context, dc *deployContext) (string, error)
 	// Describe is a one-line summary of a configuration's target
 	Describe func(c *config.Configuration) string
 }
@@ -56,36 +59,39 @@ type deployContext struct {
 	Alias     string
 	Message   string
 	Yes       bool
+	Marker    string // "deployer:<sha12>" added to clean deploys' messages, else ""
 	JSON      bool
 	ExtraArgs []string
 }
 
 var platforms = []*platform{
 	{
-		ID:        "netlify",
-		Name:      "Netlify",
-		Summary:   "deployed with netlify-cli",
-		TokenEnv:  netlify.TokenEnvVar,
-		TokenHelp: netlify.TokenHelpURL,
-		TokenTips: []string{"Netlify tokens have no permission scopes: they act as your account. Pick an expiration you're happy to rotate on."},
-		Setup:     netlifyCLI.setup,
-		Verify:    netlifyVerify,
-		Configure: netlifyConfigure,
-		Deploy:    netlifyDeploy,
-		Describe:  netlifyDescribe,
+		ID:          "netlify",
+		Name:        "Netlify",
+		Summary:     "deployed with netlify-cli",
+		TokenEnv:    netlify.TokenEnvVar,
+		TokenHelp:   netlify.TokenHelpURL,
+		TokenTips:   []string{"Netlify tokens have no permission scopes: they act as your account. Pick an expiration you're happy to rotate on."},
+		Setup:       netlifyCLI.setup,
+		Verify:      netlifyVerify,
+		Configure:   netlifyConfigure,
+		Deploy:      netlifyDeploy,
+		LiveMessage: netlifyLiveMessage,
+		Describe:    netlifyDescribe,
 	},
 	{
-		ID:        "vercel",
-		Name:      "Vercel",
-		Summary:   "deployed with the vercel CLI",
-		TokenEnv:  vercel.TokenEnvVar,
-		TokenHelp: vercel.TokenHelpURL,
-		TokenTips: []string{"Vercel tokens have no permission list. Set Scope to the team (or personal account) that owns the project, and pick an expiration."},
-		Setup:     vercelCLI.setup,
-		Verify:    vercelVerify,
-		Configure: vercelConfigure,
-		Deploy:    vercelDeploy,
-		Describe:  vercelDescribe,
+		ID:          "vercel",
+		Name:        "Vercel",
+		Summary:     "deployed with the vercel CLI",
+		TokenEnv:    vercel.TokenEnvVar,
+		TokenHelp:   vercel.TokenHelpURL,
+		TokenTips:   []string{"Vercel tokens have no permission list. Set Scope to the team (or personal account) that owns the project, and pick an expiration."},
+		Setup:       vercelCLI.setup,
+		Verify:      vercelVerify,
+		Configure:   vercelConfigure,
+		Deploy:      vercelDeploy,
+		LiveMessage: vercelLiveMessage,
+		Describe:    vercelDescribe,
 	},
 	{
 		ID:        "cloudflare",
@@ -103,11 +109,12 @@ var platforms = []*platform{
 			"  Zone › Workers Routes › Edit (only for Workers on a custom domain)",
 			"Account Resources: include the account you deploy to.",
 		},
-		Setup:     wranglerCLI.setup,
-		Verify:    cloudflareVerify,
-		Configure: cloudflareConfigure,
-		Deploy:    cloudflareDeploy,
-		Describe:  cloudflareDescribe,
+		Setup:       wranglerCLI.setup,
+		Verify:      cloudflareVerify,
+		Configure:   cloudflareConfigure,
+		Deploy:      cloudflareDeploy,
+		LiveMessage: cloudflareLiveMessage,
+		Describe:    cloudflareDescribe,
 	},
 }
 

@@ -55,6 +55,7 @@ platform is not deleted.
 | `-P, --prompt-for-token` | type a token now; not saved |
 | `-y, --yes` | ask nothing: deploy as is (uncommitted changes included) with the default message |
 | `--json` | print the result as JSON on stdout |
+| `--no-skip` | in CI, deploy even when this commit is already live in production ([details](ci.md#deploying-locally-and-in-ci)) |
 
 Locally, in a git repository, deploy first lists uncommitted changes and offers
 to commit them all (asking for a commit message), deploy without committing, or

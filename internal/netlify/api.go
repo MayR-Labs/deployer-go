@@ -100,6 +100,10 @@ type Site struct {
 	AdminURL    string `json:"admin_url"`
 	AccountSlug string `json:"account_slug"`
 	AccountName string `json:"account_name"`
+	// PublishedDeploy is the live production deploy
+	PublishedDeploy *struct {
+		Title string `json:"title"`
+	} `json:"published_deploy"`
 }
 
 // PrimaryURL prefers the https URL
