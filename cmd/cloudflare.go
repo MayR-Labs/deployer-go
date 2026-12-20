@@ -251,12 +251,8 @@ func cloudflareWorkers(ctx context.Context, cc *configureContext, client *cloudf
 		if useOpenNext {
 			tool = cloudflare.ToolOpenNext
 			buildDef = project.ExecCommand(pm, "opennextjs-cloudflare build")
-			if !project.HasDependency(dir, "@opennextjs/cloudflare") {
-				warn("@opennextjs/cloudflare isn't a dependency yet. Set it up with `%s` (https://opennext.js.org/cloudflare/get-started)",
-					project.InstallCommand(pm, "@opennextjs/cloudflare"))
-			}
-			if !hasWranglerConfig(dir) {
-				warn("No wrangler config found: OpenNext needs a wrangler.jsonc whose name is %q", t.Name)
+			if err := setupOpenNext(cc, t.Name); err != nil {
+				return err
 			}
 		}
 	} else if !hasWranglerConfig(dir) {

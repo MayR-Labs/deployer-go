@@ -146,6 +146,16 @@ func InstallDevArgs(pm, pkg string) []string {
 	}
 }
 
+// InstallArgs is the command that adds pkgs as regular dependencies
+func InstallArgs(pm string, pkgs ...string) []string {
+	switch pm {
+	case "pnpm", "yarn", "bun":
+		return append([]string{pm, "add"}, pkgs...)
+	default:
+		return append([]string{"npm", "install"}, pkgs...)
+	}
+}
+
 // InstallGlobalArgs is the command that installs pkg globally. npm is used
 // whatever the project's package manager: it needs no extra setup (pnpm and
 // yarn global installs do).
