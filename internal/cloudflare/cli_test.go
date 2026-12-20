@@ -1,7 +1,9 @@
 package cloudflare
 
 import (
+	"os/exec"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -28,6 +30,49 @@ func TestWorkerArgs(t *testing.T) {
 		if got := strings.Join(c.o.Args(), " "); got != c.want {
 			t.Errorf("Args(%+v) = %q, want %q", c.o, got, c.want)
 		}
+	}
+}
+
+func TestWorkerRunArgs(t *testing.T) {
+	o := WorkerOptions{Tool: ToolWrangler, Name: "w", Production: true, Message: "Fix nav (deployer:abc)"}
+	if got, want := o.RunArgs(), o.Args(); !reflect.DeepEqual(got, want) {
+		t.Errorf("wrangler RunArgs = %q, want Args %q", got, want)
+	}
+	o = WorkerOptions{Tool: ToolOpenNext, Production: true, Message: "Fix nav (deployer:abc)", ExtraArgs: []string{"--keep-vars"}}
+	want := []string{"deploy", "--message", "'Fix nav (deployer:abc)'", "--keep-vars"}
+	if runtime.GOOS == "windows" {
+		want[2] = `"Fix nav (deployer:abc)"`
+	}
+	if got := o.RunArgs(); !reflect.DeepEqual(got, want) {
+		t.Errorf("OpenNext RunArgs = %q, want %q", got, want)
+	}
+	if got := o.Args()[2]; got != "Fix nav (deployer:abc)" {
+		t.Errorf("Args quoted the message: %q", got)
+	}
+}
+
+// Each quoted argument must reach the program unchanged through sh -c,
+// which is how OpenNext runs wrangler
+func TestQuoteShellMetaRoundTrip(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	args := []string{
+		"plain", "--keep-vars", "--var=A:b", "", "Fix nav (deployer:abc)",
+		`it's "quoted"`, "$HOME `id` $(id) *.go ~", `back\slash`, "a;b|c&d>e<f", "multi\nline", "!bang #hash",
+	}
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = quoteShellMeta(a, false)
+	}
+	script := "set -- " + strings.Join(quoted, " ") + `; for a in "$@"; do printf '%s\0' "$a"; done`
+	out, err := exec.Command("sh", "-c", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s\n%s", err, out, script)
+	}
+	got := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+	if !reflect.DeepEqual(got, args) {
+		t.Errorf("through sh:\n got %q\nwant %q", got, args)
 	}
 }
 

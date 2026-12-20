@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -77,6 +79,45 @@ func (o WorkerOptions) Args() []string {
 		args = append(args, "--message", o.Message)
 	}
 	return append(args, o.ExtraArgs...)
+}
+
+// RunArgs are the arguments to run the deploy tool with: Args, quoted for
+// OpenNext. OpenNext runs wrangler through a shell (spawnSync with
+// shell: true) and passes the flags it doesn't know on without quoting
+// them, so a message like "Fix nav (deployer:abc)" would be a shell syntax
+// error. Show Args to people; run with RunArgs
+func (o WorkerOptions) RunArgs() []string {
+	args := o.Args()
+	if o.Tool != ToolOpenNext {
+		return args
+	}
+	for i := 1; i < len(args); i++ { // args[0] is OpenNext's own subcommand
+		args[i] = quoteShellMeta(args[i], runtime.GOOS == "windows")
+	}
+	return args
+}
+
+// shMeta matches the characters a POSIX shell treats specially in a bare word
+var shMeta = regexp.MustCompile("[#!\"$&'()*;<>?\\[\\\\\\]^\x60{|}~]")
+
+// quoteShellMeta quotes one argument for the shell OpenNext runs wrangler in
+// (sh, or cmd.exe on Windows)
+func quoteShellMeta(arg string, windows bool) string {
+	if windows {
+		// inside double quotes cmd.exe takes everything literally but "
+		if arg == "" || strings.ContainsAny(arg, " \t\"&|<>^()%!") {
+			return `"` + strings.ReplaceAll(arg, `"`, `""`) + `"`
+		}
+		return arg
+	}
+	if arg == "" {
+		return "''"
+	}
+	if !strings.ContainsAny(arg, " \t\n\"'") && !shMeta.MatchString(arg) {
+		return arg
+	}
+	// single quotes keep everything literal; a ' ends them, so splice in \'
+	return "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
 }
 
 // Result is what wrangler reported in its output file

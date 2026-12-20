@@ -465,7 +465,7 @@ func workersDeploy(ctx context.Context, dc *deployContext, cf *config.Cloudflare
 		opts.PreviewAlias = workerAlias(dc, cf.Project)
 	}
 	plain("$ %s %s", tool, shellJoin(opts.Args()))
-	res, err := cloudflare.Run(found, dc.File.Dir, dc.Token, cf.AccountID, opts.Args(), os.Stderr)
+	res, err := cloudflare.Run(found, dc.File.Dir, dc.Token, cf.AccountID, opts.RunArgs(), os.Stderr)
 	if err != nil {
 		return err
 	}
