@@ -8,6 +8,10 @@ from `deployer.json`, so no site or project ID secrets are needed (no
 
 ## GitHub Actions
 
+`deployer ci` writes this workflow for you, set up for your package manager
+and every configuration (several platforms in one workflow work), then sets
+the secrets it reads from your saved tokens (see [commands.md](commands.md#ci)).
+
 Use the Deployer action (`action.yml` in this repository). It installs the
 release binary for the runner, verifies its checksum and build provenance, adds
 `deployer` to `PATH` and deploys:
@@ -100,7 +104,10 @@ them. Pass `--no-skip` (in the action: `args: --no-skip`) to always deploy.
 
 ## Other CI systems
 
-Install the binary and run deployer with the token in the platform's variable
+`deployer ci gitlab` and `deployer ci bitbucket` write a `.gitlab-ci.yml` or
+`bitbucket-pipelines.yml` that does the same; deployer reads the branch and
+merge/pull request from GitLab's and Bitbucket's variables. Elsewhere, install
+the binary and run deployer with the token in the platform's variable
 (or `DEPLOYER_TOKEN`, which works for any platform):
 
 ```bash

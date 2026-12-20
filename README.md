@@ -247,6 +247,12 @@ See [docs/ci.md](docs/ci.md).
 | `deployer deploy [config]` | Build and deploy |
 | `deployer list` | Configurations, their targets and the token each uses here |
 | `deployer whoami [config]` | Who owns the token a configuration deploys with |
+| `deployer doctor` | Check config, CLIs, tokens, platform files and CI |
+| `deployer open [config]` | Open the live site (`--dashboard` for the platform page) |
+| `deployer rollback [config]` | Put an earlier production deploy back live |
+| `deployer promote [config] [deploy]` | Make a preview the production deploy, no rebuild |
+| `deployer env pull` / `push` | Sync environment variables with a `.env.local` file |
+| `deployer ci` | Write a GitHub, GitLab or Bitbucket deploy pipeline and set its secrets |
 | `deployer default <config>` | Set the default configuration |
 | `deployer remove <config>` | Remove a configuration (the site stays) |
 | `deployer tokens …` | `list`, `add`, `use`, `rotate`, `remove`, `password` |

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -24,6 +25,7 @@ type Env struct {
 func Detect() Env {
 	e := Env{CI: truthy(os.Getenv("CI")), GitHub: os.Getenv("GITHUB_ACTIONS") == "true"}
 	if !e.GitHub {
+		detectOther(&e)
 		return e
 	}
 	e.CI = true
@@ -52,6 +54,32 @@ func Detect() Env {
 		}
 	}
 	return e
+}
+
+// detectOther reads GitLab CI and Bitbucket Pipelines, which check out a
+// detached commit, so the branch must come from their variables
+func detectOther(e *Env) {
+	switch {
+	case os.Getenv("GITLAB_CI") == "true":
+		e.CI = true
+		e.SHA = os.Getenv("CI_COMMIT_SHA")
+		e.RefIsTag = os.Getenv("CI_COMMIT_TAG") != ""
+		if mr := os.Getenv("CI_MERGE_REQUEST_IID"); mr != "" {
+			e.PR, _ = strconv.Atoi(mr)
+			e.PRTitle = os.Getenv("CI_MERGE_REQUEST_TITLE")
+			e.Branch = os.Getenv("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME")
+		} else {
+			e.Branch = os.Getenv("CI_COMMIT_BRANCH")
+		}
+	case os.Getenv("BITBUCKET_BUILD_NUMBER") != "":
+		e.CI = true
+		e.SHA = os.Getenv("BITBUCKET_COMMIT")
+		e.RefIsTag = os.Getenv("BITBUCKET_TAG") != ""
+		e.Branch = os.Getenv("BITBUCKET_BRANCH")
+		if pr := os.Getenv("BITBUCKET_PR_ID"); pr != "" {
+			e.PR, _ = strconv.Atoi(pr)
+		}
+	}
 }
 
 func truthy(s string) bool {

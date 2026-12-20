@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **`deployer ci`**: a menu for CI setup, plus `deployer ci github`,
+  `ci gitlab` and `ci bitbucket`, which write a deploy pipeline from
+  `deployer.json` (package-manager setup, every configuration, so several
+  platforms in one pipeline, and `working-directory` for subfolder projects),
+  and `deployer ci secrets`, which stores a saved or new token as a CI secret
+  through `gh` or `glab`.
+- **`deployer doctor`** checks config, CLIs, tokens, wrangler/OpenNext files,
+  `.gitignore` entries and CI in one go, and exits non-zero on problems.
+- **`deployer rollback [configuration]`** lists recent production deploys
+  and makes an earlier one live again without rebuilding. **`deployer
+  promote`** puts a preview into production. Both work on Netlify, Vercel,
+  Cloudflare Pages (rollback only) and Workers. In CI, use `--to`, or name
+  the deploy, together with `--yes`.
+- **`deployer env pull` / `deployer env push`** copy a configuration's
+  environment variables between Netlify, Vercel or Cloudflare and a local
+  `.env.local`. Pull gitignores the file and comments out secrets the
+  platform won't return. Push confirms the keys first and deletes others
+  only with `--prune`.
+- **`deployer open [configuration]`** opens the live site, or with
+  `--dashboard` the platform dashboard.
+- GitLab CI and Bitbucket Pipelines are detected at deploy time (branch,
+  merge/pull request, commit), so production and preview deploys work there.
+- Cloudflare Workers setup for Next.js now sets up OpenNext instead of just
+  warning: it offers to install `@opennextjs/cloudflare`, writes a
+  `wrangler.jsonc` (named after the chosen Worker) and `open-next.config.ts`
+  when they're missing, and adds `.open-next` to `.gitignore`.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added
