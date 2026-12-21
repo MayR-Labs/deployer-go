@@ -3,6 +3,11 @@
 # Deployer Installation Script
 # This script installs the latest version of the Deployer CLI
 # Usage: curl -sSL https://raw.githubusercontent.com/MayR-Labs/deployer-go/main/install.sh | bash
+#
+# Shared by every MayR Labs Go tool. Other ways to install:
+#   macOS, Linux: brew install mayr-labs/tap/deployer
+#   Windows:      scoop install mayr-labs/deployer  or  winget install MayRLabs.Deployer
+#   With Go:      go install github.com/MayR-Labs/deployer-go/cmd/deployer@latest
 
 set -e
 
@@ -175,9 +180,9 @@ verify_installation() {
         echo "Version: ${VERSION_OUTPUT}"
         echo ""
         echo "Usage:"
-        echo "  deployer init         # Set up deploys for a project"
-        echo "  deployer deploy       # Build and deploy"
-        echo "  deployer --help       # Show help"
+        echo "  deployer init    # Set up deploys for a project"
+        echo "  deployer deploy  # Build and deploy"
+        echo "  deployer --help  # Show help"
         echo ""
         echo -e "For more information, visit: ${BLUE}https://github.com/${REPO}${NC}"
     else

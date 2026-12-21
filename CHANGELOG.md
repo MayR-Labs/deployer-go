@@ -7,6 +7,23 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Install with Homebrew, Scoop or winget. See the README for the commands.
+- `go install github.com/MayR-Labs/deployer-go/cmd/deployer@latest`, which installs the binary as `deployer`.
+- Windows ARM64 binaries, and an archive for every platform with the licence, README and changelog.
+
+### Changed
+- Binaries built with `go install` report the version they were built from in `deployer --version`.
+
+## [0.5.1] - 2026-12-20
+
+### Fixed
+
+- Cloudflare Workers: a deploy message with characters the shell treats
+  specially, such as parentheses, no longer breaks an OpenNext deploy.
+
+## [0.5.0] - 2026-12-20
+
+### Added
 
 - **`deployer ci`**: a menu for CI setup, plus `deployer ci github`,
   `ci gitlab` and `ci bitbucket`, which write a deploy pipeline from

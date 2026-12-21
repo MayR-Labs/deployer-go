@@ -88,21 +88,52 @@ Add more targets with `deployer add` (for example `staging`, which suggests `may
 
 ## 🔧 Installation
 
+### Package managers
+
+| With | Run |
+|---|---|
+| **Homebrew** (macOS, Linux) | `brew install mayr-labs/tap/deployer` |
+| **winget** (Windows) | `winget install MayRLabs.Deployer` |
+| **Go** 1.26+ | `go install github.com/MayR-Labs/deployer-go/cmd/deployer@latest` |
+
+With **Scoop** (Windows):
+
+```powershell
+scoop bucket add mayr-labs https://github.com/MayR-Labs/scoop-bucket
+scoop install deployer
+```
+
+### Install script (Linux, macOS)
+
 ```bash
 curl -sSL https://raw.githubusercontent.com/MayR-Labs/deployer-go/main/install.sh | bash
 ```
 
-The script detects your OS and CPU, downloads the latest release, verifies its SHA-256 checksum and installs it to `/usr/local/bin`. Set `INSTALL_DIR` to install somewhere else. Binaries are also on the [Releases](https://github.com/MayR-Labs/deployer-go/releases) page, with build provenance you can check:
+The script detects your OS and CPU, downloads the latest release, verifies its SHA-256 checksum and installs it to `/usr/local/bin`. Set `INSTALL_DIR` to install somewhere else:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/MayR-Labs/deployer-go/main/install.sh | INSTALL_DIR="$HOME/.local/bin" bash
+```
+
+### Download a binary
+
+Every [release](https://github.com/MayR-Labs/deployer-go/releases) has binaries for Linux, macOS and Windows, on x64 and ARM64. Check a download's build provenance with the GitHub CLI:
 
 ```bash
 gh attestation verify deployer-darwin-arm64 --repo MayR-Labs/deployer-go
 ```
 
-Or build from source (Go 1.26+):
+### Build from source
 
 ```bash
 git clone https://github.com/MayR-Labs/deployer-go && cd deployer-go
-go build -o deployer . && sudo mv deployer /usr/local/bin/
+go build -o deployer ./cmd/deployer && sudo mv deployer /usr/local/bin/
+```
+
+### Verify the installation
+
+```bash
+deployer --version
 ```
 
 ---

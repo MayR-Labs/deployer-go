@@ -1,5 +1,7 @@
 name: Release
 
+# Shared by every MayR Labs Go tool: the build itself lives in .goreleaser.yaml
+
 on:
   push:
     tags:
@@ -30,121 +32,49 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26'
-          # Always fetch the newest 1.26.x patch: the runner's cached Go (and
-          # go.mod's 1.26.0) can lag behind standard-library security fixes
+          # The newest Go release, so every binary has the latest standard
+          # library security fixes. go.mod only sets the minimum.
+          go-version: stable
           check-latest: true
-
-      - name: Get version
-        id: get_version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-
-      - name: Build binaries
-        run: |
-          # Create dist directory
-          mkdir -p dist
-          
-          # Build for Linux AMD64
-          GOOS=linux GOARCH=amd64 go build -ldflags="-s -w -X github.com/MayR-Labs/deployer-go/cmd.Version=${{ steps.get_version.outputs.VERSION }}" -o dist/deployer-linux-amd64 .
-          
-          # Build for Linux ARM64
-          GOOS=linux GOARCH=arm64 go build -ldflags="-s -w -X github.com/MayR-Labs/deployer-go/cmd.Version=${{ steps.get_version.outputs.VERSION }}" -o dist/deployer-linux-arm64 .
-          
-          # Build for macOS AMD64
-          GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w -X github.com/MayR-Labs/deployer-go/cmd.Version=${{ steps.get_version.outputs.VERSION }}" -o dist/deployer-darwin-amd64 .
-          
-          # Build for macOS ARM64 (Apple Silicon)
-          GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w -X github.com/MayR-Labs/deployer-go/cmd.Version=${{ steps.get_version.outputs.VERSION }}" -o dist/deployer-darwin-arm64 .
-          
-          # Build for Windows AMD64
-          GOOS=windows GOARCH=amd64 go build -ldflags="-s -w -X github.com/MayR-Labs/deployer-go/cmd.Version=${{ steps.get_version.outputs.VERSION }}" -o dist/deployer-windows-amd64.exe .
-          
-          # Make binaries executable
-          chmod +x dist/deployer-*
-          
-          # List built files
-          ls -lh dist/
 
       - name: Run tests
         run: go test -race ./...
 
+      - name: Release notes from CHANGELOG.md
+        # Takes this version's section, whichever heading style it uses:
+        # "## [1.2.0] - date", "## v1.2.0" or "## 1.2.0 (notes)"
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '
+            /^## / {
+              if (found) exit
+              h = $0
+              sub(/^## +\[?v?/, "", h)
+              c = substr(h, length(v) + 1, 1)
+              if (substr(h, 1, length(v)) == v && (c == "" || c == "]" || c == " ")) { found = 1; next }
+            }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
+            echo "No section for ${GITHUB_REF_NAME} in CHANGELOG.md." > "$RUNNER_TEMP/release-notes.md"
+          fi
+          cat "$RUNNER_TEMP/release-notes.md"
+
+      - name: Build and publish
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional: each is skipped while its secret is missing
+          PACKAGE_REPOS_TOKEN: ${{ secrets.PACKAGE_REPOS_TOKEN }}  # Homebrew tap and Scoop bucket
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}                # pull request to microsoft/winget-pkgs
+
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: 'dist/deployer-*'
-
-      - name: Generate checksums
-        run: |
-          cd dist
-          sha256sum * > checksums.txt
-          cat checksums.txt
-
-      - name: Generate release notes
-        id: release_notes
-        run: |
-          cat > release_notes.md << 'EOF'
-          ## Deployer ${{ steps.get_version.outputs.VERSION }}
-          
-          ### Installation
-          
-          Download the appropriate binary for your platform below:
-          
-          #### Linux
-          ```bash
-          # AMD64
-          wget https://github.com/MayR-Labs/deployer-go/releases/download/${{ steps.get_version.outputs.VERSION }}/deployer-linux-amd64
-          chmod +x deployer-linux-amd64
-          sudo mv deployer-linux-amd64 /usr/local/bin/deployer
-          
-          # ARM64
-          wget https://github.com/MayR-Labs/deployer-go/releases/download/${{ steps.get_version.outputs.VERSION }}/deployer-linux-arm64
-          chmod +x deployer-linux-arm64
-          sudo mv deployer-linux-arm64 /usr/local/bin/deployer
-          ```
-          
-          #### macOS
-          ```bash
-          # Intel
-          wget https://github.com/MayR-Labs/deployer-go/releases/download/${{ steps.get_version.outputs.VERSION }}/deployer-darwin-amd64
-          chmod +x deployer-darwin-amd64
-          sudo mv deployer-darwin-amd64 /usr/local/bin/deployer
-          
-          # Apple Silicon (M1/M2/M3)
-          wget https://github.com/MayR-Labs/deployer-go/releases/download/${{ steps.get_version.outputs.VERSION }}/deployer-darwin-arm64
-          chmod +x deployer-darwin-arm64
-          sudo mv deployer-darwin-arm64 /usr/local/bin/deployer
-          ```
-          
-          #### Windows
-          Download `deployer-windows-amd64.exe` and add it to your PATH.
-          
-          Or use the [installation script](https://github.com/MayR-Labs/deployer-go#installation).
-          
-          ### Verify Installation
-          ```bash
-          deployer --version
-          ```
-          
-          ### What's Changed
-          See the [CHANGELOG](https://github.com/MayR-Labs/deployer-go/blob/main/CHANGELOG.md) for details.
-          
-          ### Verify your download
-          Check the SHA-256 against `checksums.txt`, or verify it was built by this repository's release workflow:
-          ```bash
-          gh attestation verify deployer-linux-amd64 --repo MayR-Labs/deployer-go
-          ```
-          EOF
-
-      - name: Create Release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
-        with:
-          files: |
-            dist/*
-          body_path: release_notes.md
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          subject-checksums: dist/checksums.txt
 
   test-action:
     name: Test the action against this release
