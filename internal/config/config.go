@@ -156,7 +156,12 @@ type CloudflareBuild struct {
 type Deploy struct {
 	Production       string `json:"production,omitempty"`       // auto | always | never
 	ProductionBranch string `json:"productionBranch,omitempty"` // for auto; defaults to main
+	// SkipDeployed makes CI skip commits already deployed to production; nil means yes
+	SkipDeployed *bool `json:"skipDeployed,omitempty"`
 }
+
+// SkipsDeployed reports whether CI skips commits already deployed to production
+func (d Deploy) SkipsDeployed() bool { return d.SkipDeployed == nil || *d.SkipDeployed }
 
 // ProductionMode returns the mode, defaulting to auto
 func (d Deploy) ProductionMode() string {

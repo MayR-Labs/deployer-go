@@ -399,7 +399,7 @@ func netlifyDeploy(ctx context.Context, dc *deployContext) error {
 		return err
 	}
 
-	return finishDeploy(dc, deployReport{
+	return finishDeploy(ctx, dc, deployReport{
 		Kind: kind, Production: production, URL: res.PrimaryURL(production),
 		DeployURL: res.DeployURL, Permalink: res.Permalink(), DeployID: res.DeployID,
 		LogsURL: res.Logs, SiteID: site.ID, SiteName: site.Name,

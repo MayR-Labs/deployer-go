@@ -52,6 +52,11 @@ uncommitted changes (the CLIs deploy the working directory, so they would
 be included), then asks for the deploy message, defaulting to the last commit
 subject. --yes skips these questions and deploys as is.
 
+A production deploy of a commit is recorded with a git tag,
+deployer-<configuration>-<commit>, which is pushed to origin. When the commit
+was already deployed, a local deploy asks whether to deploy it again, and CI
+skips it unless the configuration sets deploy.skipDeployed to false.
+
 Arguments after -- go to the platform's deploy command as they are.`,
 	Example: `  deployer deploy
   deployer deploy staging --preview --alias demo
@@ -105,21 +110,21 @@ Arguments after -- go to the platform's deploy command as they are.`,
 			File: f, Entry: e, Token: tok.Value, CI: ci.Detect(),
 			Alias: deployAlias, Message: deployMessageFlag, Yes: deployYes, JSON: deployJSON, ExtraArgs: extra,
 		}
-		if err := prepareWorkingTree(dc); err != nil {
-			return err
-		}
 		if deployProd {
 			dc.Force = "production"
 		} else if deployPreview {
 			dc.Force = "preview"
 		}
+		if err := prepareWorkingTree(dc); err != nil {
+			return err
+		}
 		dc.Marker = commitMarker(dc)
-		if !deployNoSkip && alreadyLive(ctx, p, dc) {
-			success("Commit %s is already live in production (deployed before it was pushed): skipping. Use --no-skip to deploy anyway.", dc.Marker[len("deployer:"):])
-			if err := ci.SetOutputs([][2]string{{"skipped", "true"}}); err != nil {
-				warn("%v", err)
-			}
-			return nil
+		dc.Tag, dc.Commit = deployTag(dc)
+		if skip, err := skipDeployed(ctx, p, dc); err != nil || skip {
+			return err
+		}
+		if err := askDeployMessage(dc); err != nil {
+			return err
 		}
 		return p.Deploy(ctx, dc)
 	},
@@ -134,8 +139,7 @@ func interactiveDeploy(dc *deployContext) bool {
 }
 
 // prepareWorkingTree runs before a local deploy: the platform CLI deploys the
-// working directory, so offer to commit uncommitted changes first, then ask
-// for the deploy message (default: the last commit's subject).
+// working directory, so offer to commit uncommitted changes first.
 func prepareWorkingTree(dc *deployContext) error {
 	dir := dc.File.Dir
 	if dc.CI.CI || nonInteractive || !project.IsGitRepo(dir) {
@@ -182,7 +186,14 @@ func prepareWorkingTree(dc *deployContext) error {
 		}
 	}
 
-	if dc.Message == "" && interactiveDeploy(dc) {
+	return nil
+}
+
+// askDeployMessage asks for a local deploy's message, defaulting to the last
+// commit's subject
+func askDeployMessage(dc *deployContext) error {
+	dir := dc.File.Dir
+	if dc.Message == "" && interactiveDeploy(dc) && project.IsGitRepo(dir) {
 		def := project.LastCommitSubject(dir)
 		if def == "" {
 			def = "Deployed with deployer"
@@ -239,6 +250,6 @@ func init() {
 	fl.StringVarP(&deployMessageFlag, "message", "m", "", "deploy message (default: asks, suggesting the last commit subject; PR title in CI)")
 	fl.BoolVarP(&deployPrompt, "prompt-for-token", "P", false, "ask for the auth token now and don't save it")
 	fl.BoolVarP(&deployYes, "yes", "y", false, "don't ask anything: deploy as is, with the default message")
-	fl.BoolVar(&deployNoSkip, "no-skip", false, "in CI, deploy even when this commit is already live in production")
+	fl.BoolVar(&deployNoSkip, "no-skip", false, "deploy even when this commit was already deployed to production")
 	fl.BoolVar(&deployJSON, "json", false, "print the deploy result as JSON on stdout")
 }

@@ -99,6 +99,9 @@ func finalMessage(dc *deployContext) string {
 	return m
 }
 
+// markerPrefix starts the marker that names the deployed commit in a message
+const markerPrefix = "deployer:"
+
 // commitMarker is "deployer:<sha12>" when the deploy is exactly a commit
 // (no uncommitted changes), else ""
 func commitMarker(dc *deployContext) string {
@@ -109,24 +112,16 @@ func commitMarker(dc *deployContext) string {
 	if len(sha) < 12 {
 		return ""
 	}
-	return "deployer:" + sha[:12]
+	return markerPrefix + sha[:12]
 }
 
-// alreadyLive reports whether CI is about to redeploy the commit that is
-// already live in production (e.g. deployed from a laptop before the push)
-func alreadyLive(ctx context.Context, p *platform, dc *deployContext) bool {
-	if !dc.CI.CI || dc.Marker == "" || p.LiveMessage == nil {
-		return false
-	}
-	if prod, _ := decideProduction(dc, dc.Entry.DeploySettings()); !prod {
-		return false
+// isLive asks the platform whether this commit is what's live in production
+func isLive(ctx context.Context, p *platform, dc *deployContext) (bool, error) {
+	if dc.Marker == "" || p.LiveMessage == nil {
+		return false, nil
 	}
 	msg, err := p.LiveMessage(ctx, dc)
-	if err != nil {
-		warn("couldn't check the live deploy (%v); deploying", err)
-		return false
-	}
-	return strings.Contains(msg, dc.Marker)
+	return err == nil && strings.Contains(msg, dc.Marker), err
 }
 
 func deployMessage(dc *deployContext) string {
@@ -176,9 +171,9 @@ func announceDeploy(dc *deployContext, production bool, reason, target, prodURL 
 	return kind, nil
 }
 
-// finishDeploy prints the result, writes CI outputs and the job summary,
-// and prints JSON with --json
-func finishDeploy(dc *deployContext, r deployReport) error {
+// finishDeploy prints the result, tags a production deploy's commit, writes CI
+// outputs and the job summary, and prints JSON with --json
+func finishDeploy(ctx context.Context, dc *deployContext, r deployReport) error {
 	plain("")
 	success("%s deploy is live: %s", r.Kind, r.URL)
 	if r.Permalink != "" && r.Permalink != r.URL {
@@ -186,6 +181,9 @@ func finishDeploy(dc *deployContext, r deployReport) error {
 	}
 	if r.LogsURL != "" {
 		plain("   Deploy log: %s", r.LogsURL)
+	}
+	if r.Production {
+		tagDeploy(ctx, dc)
 	}
 	if err := ci.SetOutputs([][2]string{
 		{"url", r.URL}, {"deploy-url", r.DeployURL}, {"permalink", r.Permalink},

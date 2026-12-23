@@ -19,6 +19,7 @@ type Env struct {
 	PRTitle  string
 	SHA      string
 	RefIsTag bool
+	Tag      string // the tag that started the run, if one did
 }
 
 // Detect reads the environment
@@ -31,6 +32,9 @@ func Detect() Env {
 	e.CI = true
 	e.SHA = os.Getenv("GITHUB_SHA")
 	e.RefIsTag = os.Getenv("GITHUB_REF_TYPE") == "tag"
+	if e.RefIsTag {
+		e.Tag = os.Getenv("GITHUB_REF_NAME")
+	}
 	if head := os.Getenv("GITHUB_HEAD_REF"); head != "" {
 		e.Branch = head
 	} else {
@@ -63,7 +67,8 @@ func detectOther(e *Env) {
 	case os.Getenv("GITLAB_CI") == "true":
 		e.CI = true
 		e.SHA = os.Getenv("CI_COMMIT_SHA")
-		e.RefIsTag = os.Getenv("CI_COMMIT_TAG") != ""
+		e.Tag = os.Getenv("CI_COMMIT_TAG")
+		e.RefIsTag = e.Tag != ""
 		if mr := os.Getenv("CI_MERGE_REQUEST_IID"); mr != "" {
 			e.PR, _ = strconv.Atoi(mr)
 			e.PRTitle = os.Getenv("CI_MERGE_REQUEST_TITLE")
@@ -74,7 +79,8 @@ func detectOther(e *Env) {
 	case os.Getenv("BITBUCKET_BUILD_NUMBER") != "":
 		e.CI = true
 		e.SHA = os.Getenv("BITBUCKET_COMMIT")
-		e.RefIsTag = os.Getenv("BITBUCKET_TAG") != ""
+		e.Tag = os.Getenv("BITBUCKET_TAG")
+		e.RefIsTag = e.Tag != ""
 		e.Branch = os.Getenv("BITBUCKET_BRANCH")
 		if pr := os.Getenv("BITBUCKET_PR_ID"); pr != "" {
 			e.PR, _ = strconv.Atoi(pr)

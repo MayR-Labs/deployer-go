@@ -430,7 +430,7 @@ func githubWorkflow(pl *ciPlan) string {
 	w("  deploy:")
 	w("    runs-on: ubuntu-latest")
 	w("    permissions:")
-	w("      contents: read")
+	w("      contents: write # to tag deployed commits; read works too, without tags")
 	w("    steps:")
 	w("      - uses: actions/checkout@v4")
 

@@ -414,7 +414,7 @@ func pagesDeploy(ctx context.Context, dc *deployContext, cf *config.Cloudflare) 
 	if res.DeploymentID != "" {
 		logs = fmt.Sprintf("https://dash.cloudflare.com/%s/pages/view/%s/%s", cf.AccountID, proj.Name, res.DeploymentID)
 	}
-	return finishDeploy(dc, deployReport{
+	return finishDeploy(ctx, dc, deployReport{
 		Kind: kind, Production: production, URL: url, DeployURL: res.URL, Permalink: res.URL,
 		DeployID: res.DeploymentID, LogsURL: logs, SiteID: proj.ID, SiteName: proj.Name,
 	})
@@ -491,7 +491,7 @@ func workersDeploy(ctx context.Context, dc *deployContext, cf *config.Cloudflare
 			r.URL = prodURL + " (version " + res.DeploymentID + " uploaded, not deployed)"
 		}
 	}
-	return finishDeploy(dc, r)
+	return finishDeploy(ctx, dc, r)
 }
 
 // workerAlias is the preview alias: it must start with a letter, and

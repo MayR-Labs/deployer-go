@@ -201,7 +201,7 @@ func vercelDeploy(ctx context.Context, dc *deployContext) error {
 			url = "https://" + alias
 		}
 	}
-	return finishDeploy(dc, deployReport{
+	return finishDeploy(ctx, dc, deployReport{
 		Kind: kind, Production: production, URL: url, DeployURL: res.URL, Permalink: res.URL,
 		DeployID: res.ID, LogsURL: res.InspectorURL, SiteID: proj.ID, SiteName: proj.Name,
 	})

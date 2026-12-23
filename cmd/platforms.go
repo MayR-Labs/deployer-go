@@ -60,6 +60,8 @@ type deployContext struct {
 	Message   string
 	Yes       bool
 	Marker    string // "deployer:<sha12>" added to clean deploys' messages, else ""
+	Tag       string // tag that records a production deploy of Commit, else ""
+	Commit    string // full SHA the tag goes on
 	JSON      bool
 	ExtraArgs []string
 }

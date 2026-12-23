@@ -32,7 +32,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # to tag deployed commits; read works too, without tags
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -43,7 +43,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Deploy
         id: deploy
-        uses: MayR-Labs/deployer-go@v0.6.0
+        uses: MayR-Labs/deployer-go@v0.7.0
         with:
           auth-token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           configuration: production
@@ -71,11 +71,11 @@ with the URL, permalink, log and commit is added too.
 ### Several configurations
 
 ```yaml
-      - uses: MayR-Labs/deployer-go@v0.6.0
+      - uses: MayR-Labs/deployer-go@v0.7.0
         with:
           auth-token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           configuration: production
-      - uses: MayR-Labs/deployer-go@v0.6.0
+      - uses: MayR-Labs/deployer-go@v0.7.0
         with:
           auth-token: ${{ secrets.NETLIFY_STAGING_TOKEN }}
           configuration: staging
@@ -84,15 +84,59 @@ with the URL, permalink, log and commit is added too.
 
 ## Deploying locally and in CI
 
-If you run `deployer deploy` on your machine and then push, CI would deploy
-the same commit again. It doesn't: every deploy made from a clean tree (no
-uncommitted changes) carries a `deployer:<commit>` marker in its deploy
-message. Before a production deploy in CI, deployer reads the live production
-deploy from the platform, and when it carries this commit's marker it skips
-the build and deploy, and sets the `skipped` output to `true`.
+If you run `deployer deploy` on your machine and then push, CI doesn't deploy
+the same commit again. Deployer knows a commit was deployed in two ways:
 
-Deploys with uncommitted changes get no marker, so CI always deploys after
-them. Pass `--no-skip` (in the action: `args: --no-skip`) to always deploy.
+- **A git tag.** After a production deploy, deployer tags the commit
+  `deployer-<configuration>-<first 12 characters of the commit>` and pushes the
+  tag, for example `deployer-production-5dcb9c426e8d`. When `deployer.json` is
+  in a folder of the repository, the folder is part of it:
+  `deployer-apps.web.production-5dcb9c426e8d`. A name that a tag can't hold is
+  replaced by the configuration's ID.
+- **What is live.** The deploy message carries a `deployer:<commit>` marker,
+  which deployer reads back from the platform.
+
+Before a production deploy, when either says the commit was deployed:
+
+| Where | What happens |
+| :-- | :-- |
+| CI | skips the build and deploy, and sets the `skipped` output to `true` |
+| your terminal | asks whether to deploy it again |
+| your terminal with `--yes` | says so and deploys |
+
+Previews and deploys with uncommitted changes get no tag, and previews are
+never skipped.
+
+### Always deploying in CI
+
+Set `skipDeployed` to `false` in the configuration, or pass `--no-skip` for one
+run (in the action: `args: --no-skip`):
+
+```json
+"deploy": { "production": "auto", "productionBranch": "main", "skipDeployed": false }
+```
+
+### Letting CI push tags
+
+Reading tags needs nothing extra. To tag its own deploys, the job must be
+allowed to push:
+
+- **GitHub Actions**: `permissions: contents: write`. Every step of the job gets
+  that access, including your dependencies' install scripts. With
+  `contents: read` the deploy still works, and deployer warns that it couldn't
+  push the tag.
+- **GitLab**: let job tokens push to the repository, in the project's CI/CD
+  settings.
+
+### Good to know
+
+- A tag means the commit **was** deployed, not that it is live now. After a
+  rollback, or after resetting the production branch to an older commit, CI
+  skips a tagged commit and warns that another deploy is live. Use `--no-skip`,
+  or delete the tag here and on the remote.
+- A workflow that runs on every push, tags included, also starts for deployer's
+  tags. Deployer sees that and deploys nothing. Workflows from `deployer ci`
+  only run for branches.
 
 ## Differences from `ym-actions/netlify-deploy`
 
@@ -120,7 +164,7 @@ deployer deploy production
 The action and the command are the same; only the secret changes:
 
 ```yaml
-      - uses: MayR-Labs/deployer-go@v0.6.0
+      - uses: MayR-Labs/deployer-go@v0.7.0
         with:
           auth-token: ${{ secrets.VERCEL_TOKEN }}         # or secrets.CLOUDFLARE_API_TOKEN
           configuration: production

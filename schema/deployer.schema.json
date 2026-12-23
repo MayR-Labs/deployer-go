@@ -43,7 +43,8 @@
       "description": "Production vs preview deploys",
       "properties": {
         "production": { "enum": ["auto", "always", "never"], "default": "auto", "description": "auto: production when deploying productionBranch; always; never (previews only)" },
-        "productionBranch": { "type": "string", "default": "main" }
+        "productionBranch": { "type": "string", "default": "main" },
+        "skipDeployed": { "type": "boolean", "default": true, "description": "In CI, skip commits that were already deployed to production (found by their deployer-… git tag, or live now)" }
       }
     },
     "idName": {

@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-23
+
+### Added
+
+- **Deploy tags.** A production deploy of a commit, local or in CI, is recorded
+  with a git tag, `deployer-<configuration>-<commit>`, pushed to the remote.
+  `deployer.json` files in a folder get the folder in the tag too
+  (`deployer-apps.web.production-<commit>`).
+- **Deploying the same commit twice locally asks first.** With `--yes` it says
+  so and deploys.
+- `deploy.skipDeployed` in `deployer.json`: set it to `false` to have CI deploy
+  commits that were already deployed to production. A pipeline pinned to an
+  older deployer rejects a file with this setting.
+
+### Changed
+
+- CI skips a commit that was deployed to production before, even when another
+  deploy is live by now. It used to skip only the commit that was live.
+- `deployer ci github` writes `contents: write`, which pushing tags needs.
+  Existing workflows keep working with `contents: read`: they deploy, and warn
+  that the tag couldn't be pushed.
+
 ## [0.6.0] - 2026-12-21
 
 ### Added

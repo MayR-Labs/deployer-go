@@ -39,6 +39,7 @@ deployer deploy    # build and deploy (production on main, previews elsewhere)
 - **🤖 Same command in CI**: set the platform's token (`NETLIFY_AUTH_TOKEN`, `VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN`) and run `deployer deploy`, or use the GitHub Action. Pull requests get `pr-<n>` preview aliases on every platform, and GitHub step outputs and a job summary are written.
 - **📦 Your CLI, your build**: deploys run the project's own `node_modules/.bin/netlify`, `vercel` or `wrangler`, so builds behave exactly as on the platform, with the version pinned in your lockfile.
 - **📝 Clean deploys**: before a local deploy it offers to commit uncommitted changes, then asks for a deploy message (defaulting to the last commit's).
+- **🏷️ No commit deployed twice**: production deploys tag their commit (`deployer-production-5dcb9c426e8d`). CI skips tagged commits, and a local deploy asks first. See [docs/ci.md](docs/ci.md#deploying-locally-and-in-ci).
 - **🧩 Several targets per project**: `production`, `staging`, `preview-eu`… each with its own site, token and production branch.
 - **🚀 Single binary**: pure Go, for macOS, Linux and Windows.
 
@@ -169,7 +170,7 @@ deployer deploy [configuration] [flags] [-- extra platform CLI args]
 | `always` | every deploy goes to production |
 | `never` | previews only |
 
-Before a local deploy, deployer offers to commit uncommitted changes (the platform CLIs deploy the working directory, so they'd be included otherwise), asks for the deploy message (default: the last commit subject), and asks before a production deploy. `--yes` skips all three questions; `-m` sets the message. In CI none of this is asked. Previews get an alias: `--alias`, else `pr-<number>` in a pull request, else the branch name: `<alias>--<site>.netlify.app` on Netlify, `<project>-<alias>.vercel.app` on Vercel, `<alias>.<project>.pages.dev` on Pages, `<alias>-<worker>.<subdomain>.workers.dev` on Workers.
+Before a local deploy, deployer offers to commit uncommitted changes (the platform CLIs deploy the working directory, so they'd be included otherwise), asks before deploying a commit that was already deployed, asks for the deploy message (default: the last commit subject), and asks before a production deploy. `--yes` skips all of these; `-m` sets the message. In CI none of this is asked. Previews get an alias: `--alias`, else `pr-<number>` in a pull request, else the branch name: `<alias>--<site>.netlify.app` on Netlify, `<project>-<alias>.vercel.app` on Vercel, `<alias>.<project>.pages.dev` on Pages, `<alias>-<worker>.<subdomain>.workers.dev` on Workers.
 
 **How**: deployer runs the platform's CLI from the project (found in `node_modules/.bin`, walking up to the repo root for monorepos; a global one is used with a warning): `netlify deploy --json …`, `vercel deploy --json [--prebuilt] [--prod]`, `wrangler pages deploy …`, `wrangler deploy` / `wrangler versions upload --preview-alias …` (or `opennextjs-cloudflare deploy` / `upload`). Details per platform: [docs/platforms.md](docs/platforms.md). In CI the deploy message defaults to the PR title or the last commit subject.
 
@@ -223,7 +224,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # to tag deployed commits; read works too, without tags
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -233,7 +234,7 @@ jobs:
 
       - name: Deploy
         id: deploy
-        uses: MayR-Labs/deployer-go@v0.6.0
+        uses: MayR-Labs/deployer-go@v0.7.0
         with:
           auth-token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           configuration: production
@@ -251,7 +252,7 @@ jobs:
 | `working-directory` | `.` | Where `deployer.json` is. |
 | `args` | — | Extra `deployer deploy` arguments (`-- …` passes them to the platform's deploy command). |
 | `command` | `deploy` | `deploy`, or `install` to only put `deployer` on `PATH`. |
-| `version` | pinned tag | Deployer release to install, e.g. `v0.6.0` or `latest`. |
+| `version` | pinned tag | Deployer release to install, e.g. `v0.7.0` or `latest`. |
 | `verify-provenance` | `true` | Check the binary's GitHub build attestation (needs `gh`, present on GitHub runners). |
 
 Outputs: `url`, `deploy-url`, `permalink`, `deploy-id`, `logs-url`, `site-id`, `site-name`, `production`, `version`, `path`. A job summary is added too.

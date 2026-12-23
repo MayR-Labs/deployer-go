@@ -55,12 +55,16 @@ platform is not deleted.
 | `-P, --prompt-for-token` | type a token now; not saved |
 | `-y, --yes` | ask nothing: deploy as is (uncommitted changes included) with the default message |
 | `--json` | print the result as JSON on stdout |
-| `--no-skip` | in CI, deploy even when this commit is already live in production ([details](ci.md#deploying-locally-and-in-ci)) |
+| `--no-skip` | deploy even when this commit was already deployed to production ([details](ci.md#deploying-locally-and-in-ci)) |
 
 Locally, in a git repository, deploy first lists uncommitted changes and offers
 to commit them all (asking for a commit message), deploy without committing, or
-cancel. It then asks for the deploy message. Neither question is asked in CI or
-with `--yes`.
+cancel. If the commit was already deployed to production, it asks whether to
+deploy it again. It then asks for the deploy message. None of this is asked in
+CI or with `--yes`.
+
+A production deploy tags its commit `deployer-<configuration>-<commit>` and
+pushes the tag ([details](ci.md#deploying-locally-and-in-ci)).
 
 ### `deployer whoami [configuration]`
 

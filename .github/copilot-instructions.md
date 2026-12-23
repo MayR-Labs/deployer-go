@@ -21,6 +21,7 @@ deployer-go/
 │   ├── target.go        # shared link-or-create flow (Vercel, Cloudflare)
 │   ├── clisetup.go      # offer to install a platform's npm CLI; .gitignore helper
 │   ├── deployflow.go    # production/preview decision, aliases, outputs, summary
+│   ├── deploytag.go     # deploy tags, and what to do about a commit deployed before
 │   ├── build.go         # run a configuration's build command
 │   ├── configure.go     # init, add, remove, default
 │   ├── deploy.go        # deploy, configuration selection
